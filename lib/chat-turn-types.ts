@@ -30,7 +30,7 @@ export interface ChatTurnInput {
   imageQuality?: string;
   imageOutputFormat?: string;
   imageN?: number;
-  /** Admin preview: 对谈 / 倾听. Omitted means 详答. */
+  /** 对谈 / 倾听. Omitted means 详答. */
   conversationMode?: "dialogue" | "listen" | "detail";
   /** 对谈 / 倾听: the separate lines and quick replies `content` joins. */
   talk?: Array<{ from: "user" | "xiie"; text: string }>;

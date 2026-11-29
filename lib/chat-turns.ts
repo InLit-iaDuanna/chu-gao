@@ -64,7 +64,6 @@ import { resolveChatReferences } from "@/lib/chat-references";
 import {
   CONVERSATION_MODES,
   conversationModeInstruction,
-  DEFAULT_CONVERSATION_MODE,
   isShortConversationMode,
   latestMessageSuffix,
   LISTEN_SILENCE_STREAK_MAX,
@@ -110,7 +109,7 @@ export const chatTurnSchema = z
     imageOutputFormat: z.string().min(1).max(16).optional(),
     imageN: z.number().int().min(1).max(4).optional(),
     references: chatReferencesSchema.optional(),
-    // Admin preview; ignored (treated as detail) for everyone else.
+    // 对谈 / 倾听; anything else (or the default) is 详答.
     conversationMode: z.enum(CONVERSATION_MODES).optional(),
     // 对谈 / 倾听: the separate lines (and Xiie's quick replies between
     // them) that `content` joins; kept only when they match it.
@@ -483,24 +482,17 @@ async function assertChatConcurrency(
 }
 
 /**
- * The mode actually used for a turn: only admins may leave detail (preview).
- * Listen mode counts the trailing silent replies so a long silence ends in a
- * recap.
+ * The mode actually used for a turn: any user may pick 对谈 / 倾听; 详答 is
+ * the default. Listen mode counts the trailing silent replies so a long
+ * silence ends in a recap.
  */
 async function resolveConversationMode(
-  userId: string,
   conversationId: string,
   requested: ConversationMode | undefined,
   talk: TalkEntry[] | null = null,
 ): Promise<{ mode: ConversationMode; instruction: string }> {
   const mode = normalizeConversationMode(requested);
   if (!isShortConversationMode(mode)) return { mode, instruction: "" };
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { role: true },
-  });
-  if (user?.role !== "ADMIN")
-    return { mode: DEFAULT_CONVERSATION_MODE, instruction: "" };
   const recent = await db.conversationMessage.findMany({
     where: { conversationId, role: "ASSISTANT" },
     orderBy: { createdAt: "desc" },
@@ -578,7 +570,6 @@ export async function createChatTurn(
       ? normalizeTalk(input.talk, input.content)
       : null;
   const conversationMode = await resolveConversationMode(
-    userId,
     input.conversationId,
     // Laying out an outline as editable slides needs the deck contract and
     // the full output budget, whatever mode the dock is in.

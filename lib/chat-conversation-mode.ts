@@ -1,5 +1,5 @@
 /**
- * Conversation modes (admin preview): how much the assistant says per turn.
+ * Conversation modes: how much the assistant says per turn.
  *
  * - detail   详答: the existing behaviour, a complete answer. Default.
  * - dialogue 对谈: short back-and-forth, one point per reply.

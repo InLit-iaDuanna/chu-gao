@@ -299,7 +299,7 @@ export function StudioApp({
     useState<StoredImagePreferences | null>(null);
   const [modelError, setModelError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(initialThreadId);
-  // 对谈 / 倾听 / 详答 — admin preview only.
+  // 对谈 / 倾听 / 详答 — remembered per conversation.
   const [conversationMode, setConversationMode] = useConversationMode(activeId);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [artifactPreview, setArtifactPreview] = useState<
@@ -1908,7 +1908,7 @@ export function StudioApp({
       imageSubmission ? [] : submittedReferences,
     );
     const submittedTalk =
-      isQuickReply && talk?.length && me?.role === "ADMIN" && conversationMode !== "detail"
+      isQuickReply && talk?.length && conversationMode !== "detail"
         ? talk
         : undefined;
     const submittedMessage: SubmittedChatMessage = {
@@ -1988,9 +1988,7 @@ export function StudioApp({
             ? chatContextBudget
             : undefined,
           reasoningEffort,
-          ...(me?.role === "ADMIN" && conversationMode !== "detail"
-            ? { conversationMode }
-            : {}),
+          ...(conversationMode !== "detail" ? { conversationMode } : {}),
           ...(submittedTalk ? { talk: submittedTalk } : {}),
           ...chatRequest,
           signal: controller.signal,
@@ -2296,9 +2294,8 @@ export function StudioApp({
     [],
   );
 
-  // 对谈 / 倾听 (admin preview) keep the reply area quiet: Xiie shows the work.
-  const shortConversation =
-    me?.role === "ADMIN" && mode === "chat" && conversationMode !== "detail";
+  // 对谈 / 倾听 keep the reply area quiet: Xiie shows the work.
+  const shortConversation = mode === "chat" && conversationMode !== "detail";
   // 对谈 and 倾听 are full duplex: lines queue while the user talks and go
   // out together once they pause; only 倾听 lets the model stay silent.
   const listenDuplex = shortConversation;
@@ -3094,13 +3091,11 @@ export function StudioApp({
                         budgetTokens={chatContextBudget}
                         onBudgetChange={setChatContextBudget}
                       />
-                      {me?.role === "ADMIN" ? (
-                        <ConversationModeControl
-                          mode={conversationMode}
-                          onChange={setConversationMode}
-                          disabled={locked}
-                        />
-                      ) : null}
+                      <ConversationModeControl
+                        mode={conversationMode}
+                        onChange={setConversationMode}
+                        disabled={locked}
+                      />
                       {me?.role === "ADMIN" ? (
                         <Button
                           variant="ghost"

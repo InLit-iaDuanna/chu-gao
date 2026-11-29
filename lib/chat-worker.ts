@@ -425,7 +425,7 @@ export async function executeChatAttempt(
   let pendingNext: string[] | null = null;
   let pendingDeck: string | null = null;
   let deckCalls = 0;
-  // 对谈 / 倾听 (admin preview): set only when the turn was created in one.
+  // 对谈 / 倾听: set only when the turn was created in one.
   const shortMode =
     typeof snapshot.modeInstruction === "string" &&
     snapshot.modeInstruction.length > 0;

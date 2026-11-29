@@ -127,7 +127,7 @@ export function chatSystemInstructions(
 }
 
 /**
- * 对谈 / 倾听 (admin preview): a quick spoken exchange needs none of the
+ * 对谈 / 倾听: a quick spoken exchange needs none of the
  * deck, ask/suggest cards or search plumbing, so these turns get this short
  * contract and only the three tools it names (chatRequestTools `talk`).
  * Must match CHAT_IMAGE_TOOL, READ_URL_TOOL and CHECK_CREDITS_TOOL.

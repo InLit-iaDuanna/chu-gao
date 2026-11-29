@@ -186,7 +186,7 @@ export function ConversationModeControl({
           </Menu.RadioGroup>
           <Menu.Separator className="mx-1 my-1.5 h-px bg-border" />
           <p className="px-2.5 pb-1 text-[11px] leading-4 text-text-faint">
-            下一条消息起生效，每个对话分别记住。配 Low 思考强度回应最快。内测中，仅管理员可见。
+            下一条消息起生效，每个对话分别记住。配 Low 思考强度回应最快。
           </p>
         </Menu.Content>
       </Menu.Portal>

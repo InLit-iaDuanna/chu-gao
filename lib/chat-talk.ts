@@ -1,5 +1,5 @@
 /**
- * 对谈 / 倾听 (admin preview) as a real chat: the user sends lines one by
+ * 对谈 / 倾听 as a real chat: the user sends lines one by
  * one and they stay separate bubbles; Xiie may drop a quick, half-conscious
  * reply in between; the considered reply comes as one to three short
  * bubbles, each one "typed" for a human-looking while before it lands.

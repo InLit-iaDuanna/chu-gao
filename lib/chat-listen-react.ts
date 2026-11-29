@@ -5,7 +5,7 @@ import { QUICK_REPLY_CHARS } from "@/lib/chat-talk";
 export type QuickLayerMode = "listen" | "dialogue";
 
 /**
- * 倾听 (admin preview): how Xiie reacts the moment the user pauses after a
+ * 倾听: how Xiie reacts the moment the user pauses after a
  * line, before any real reply. Pure, so the client can share the names.
  */
 export const LISTEN_REACTIONS = [

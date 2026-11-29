@@ -7,9 +7,9 @@ import { generateListenNudge } from "@/lib/chat-listen-nudge";
 import { logger } from "@/lib/logger";
 
 /**
- * 倾听 (admin preview): the user has been hesitating in the input box, so
- * Xiie says one short line to help them go on. Reads only messages already
- * sent, never the draft, and stores nothing.
+ * 倾听: the user has been hesitating in the input box, so Xiie says one short
+ * line to help them go on. Reads only messages already sent, never the draft,
+ * and stores nothing.
  */
 export async function POST(request: Request) {
   const auth = await chatRequestUser(request);
@@ -28,12 +28,6 @@ export async function POST(request: Request) {
     .safeParse(body.data);
   if (!parsed.success)
     return fail("VALIDATION_ERROR", "无效的请求", { status: 400 });
-  const user = await db.user.findUnique({
-    where: { id: auth.userId! },
-    select: { role: true },
-  });
-  if (user?.role !== "ADMIN")
-    return fail("FORBIDDEN", "该功能仅对管理员开放", { status: 403 });
   const conversation = await db.conversation.findFirst({
     where: {
       id: parsed.data.conversationId,

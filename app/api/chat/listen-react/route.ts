@@ -7,9 +7,10 @@ import { generateListenReaction } from "@/lib/chat-listen-flash";
 import { logger } from "@/lib/logger";
 
 /**
- * 倾听 (admin preview): the user just said a line and paused, so Xiie gives
- * a quick reaction (a nod, a little heart, maybe a murmur). The lines are the
- * ones already said in this stretch, not the draft; nothing is stored.
+ * 倾听 / 对谈: the user just said a line and paused, so Xiie gives a quick
+ * reaction (a nod, a little heart, maybe a murmur) or, in 对谈, a blurted
+ * reply. The lines are the ones already said in this stretch, not the draft;
+ * nothing is stored.
  */
 export async function POST(request: Request) {
   const auth = await chatRequestUser(request);
@@ -28,12 +29,6 @@ export async function POST(request: Request) {
     .safeParse(body.data);
   if (!parsed.success)
     return fail("VALIDATION_ERROR", "无效的请求", { status: 400 });
-  const user = await db.user.findUnique({
-    where: { id: auth.userId! },
-    select: { role: true },
-  });
-  if (user?.role !== "ADMIN")
-    return fail("FORBIDDEN", "该功能仅对管理员开放", { status: 403 });
   let history: { role: string; content: string }[] = [];
   const conversationId = parsed.data.conversationId;
   if (conversationId) {
