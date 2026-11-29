@@ -33,10 +33,14 @@
   background: rgb(var(--surface));
 }
 
-/* A quick reply is a murmur: a little smaller and lighter than a real one. */
+/* Quick replies look exactly like considered ones: one voice, one style. */
 .quick {
-  font-size: 0.94rem;
-  color: rgb(var(--text-muted));
+  color: rgb(var(--text));
+}
+
+.xiie {
+  color: rgb(var(--text));
+  font-weight: 400;
 }
 
 .landed {
