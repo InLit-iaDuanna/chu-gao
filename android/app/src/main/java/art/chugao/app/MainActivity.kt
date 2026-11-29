@@ -143,7 +143,9 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
             !homeLoaded && SystemClock.elapsedRealtime() - splashStartedAt < SPLASH_MAX_MS
         }
 
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // 不走沉浸式：由系统把内容放在状态栏和导航栏之间，各家 ROM 上都不会被遮挡。
+        // Android 15 的强制沉浸在主题里用 windowOptOutEdgeToEdgeEnforcement 关闭。
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         setContentView(R.layout.activity_main)
         bindViews()
         applyThemeColors()
@@ -238,11 +240,20 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
 
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
+        @Suppress("DEPRECATION")
+        run {
+            window.statusBarColor = background
+            window.navigationBarColor = background
+        }
         val controller = WindowInsetsControllerCompat(window, rootView)
         controller.isAppearanceLightStatusBars = !night
         controller.isAppearanceLightNavigationBars = !night
     }
 
+    /**
+     * 兆底：即使某些机型仍把窗口铺到系统栏下面，也按系统栏、刘海和键盘的实际尺寸给内容留白。
+     * 窗口正常避让时这些值为 0，不会重复留白。
+     */
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
             val bars = insets.getInsets(
@@ -360,6 +371,13 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
         settings.mediaPlaybackRequiresUserGesture = true
         settings.setGeolocationEnabled(false)
         settings.cacheMode = WebSettings.LOAD_DEFAULT
+        // 按网页 viewport 排版，不缩放成电脑版；系统大字体不再把布局撑乱。
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = false
+        settings.textZoom = 100
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
         settings.userAgentString = settings.userAgentString +
             " ChugaoApp/${BuildConfig.VERSION_NAME} (Android; ${BuildConfig.VERSION_CODE})"
 
