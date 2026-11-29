@@ -28,6 +28,7 @@ import {
   isStorefrontVerificationError,
   prepareBrowserOrder,
   queryBrowserOrder,
+  redeemStorefrontOrder,
   verifyBrowserOrder,
   type StorefrontBrowserCheckout,
   type StorefrontBrowserExternalOrder,
@@ -694,13 +695,25 @@ export function StorefrontRechargeView() {
     setError(null);
     setMessage(null);
     try {
-      const result = await redeemCode(trimmed);
-      if (!mounted.current) return;
-      setCode("");
-      browserBlocked.current = true;
-      setMessage(
-        `兑换成功，已到账 ${result.credits} 积分，当前余额 ${result.balance} 积分。`,
-      );
+      const current = orderRef.current;
+      if (current && !terminal(current.status)) {
+        const result = await redeemStorefrontOrder(current.order_id, trimmed);
+        if (!mounted.current) return;
+        setCode("");
+        updateOrder(result);
+        browserBlocked.current = false;
+        setMessage(
+          `兑换成功，订单已完成，已到账 ${result.credits} 积分，当前余额 ${result.balance} 积分。`,
+        );
+      } else {
+        const result = await redeemCode(trimmed);
+        if (!mounted.current) return;
+        setCode("");
+        browserBlocked.current = true;
+        setMessage(
+          `兑换成功，已到账 ${result.credits} 积分，当前余额 ${result.balance} 积分。`,
+        );
+      }
       await refreshAccount();
     } catch (caught) {
       if (mounted.current)

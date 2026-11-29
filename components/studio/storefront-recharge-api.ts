@@ -104,6 +104,12 @@ export const verifyBrowserOrder = (
     { method: "POST", body: JSON.stringify(detail) },
   );
 
+export const redeemStorefrontOrder = (orderId: string, code: string) =>
+  request<StorefrontRechargeOrder & { balance: number }>(
+    `/api/payment/storefront/orders/${encodeURIComponent(orderId)}/redeem`,
+    { method: "POST", body: JSON.stringify({ code }) },
+  );
+
 export const getOrder = (orderId: string) =>
   request<StorefrontRechargeOrder>(
     `/api/payment/storefront/orders/${encodeURIComponent(orderId)}`,

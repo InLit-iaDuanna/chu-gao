@@ -204,15 +204,25 @@ export const storefrontOrderCreateSchema = z.object({
   browser: z.literal(true),
 });
 
+export const storefrontOrderRedeemSchema = z.object({
+  code: z.string().trim().min(4).max(80),
+});
+
 export const storefrontBrowserCompleteSchema = z.object({
-  trade_no: z.string().trim().regex(/^[A-Za-z0-9_-]{3,160}$/),
+  trade_no: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{3,160}$/),
   pay_url: z.string().trim().url(),
   amount: z.number().finite().positive(),
   channel_id: z.number().int().positive().max(99).optional(),
 });
 
 export const storefrontBrowserVerifySchema = z.object({
-  trade_no: z.string().trim().regex(/^[A-Za-z0-9_-]{3,160}$/),
+  trade_no: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{3,160}$/),
   status: z.number().int(),
   amount: z.number().finite().nonnegative(),
   goods_key: z.string().trim().min(1).max(80),

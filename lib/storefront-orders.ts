@@ -13,9 +13,11 @@ import {
   hashStorefrontQueryPassword,
   storefrontContact,
   storefrontOrderResponse,
+  STOREFRONT_BOUND_ORDER_TTL_MS,
   STOREFRONT_CREDIT_TIERS,
   STOREFRONT_ORDER_REUSE_MIN_REMAINING_MS,
   STOREFRONT_ORDER_TTL_MS,
+  STOREFRONT_RECONCILIATION_WINDOW_MS,
   type StorefrontProduct,
 } from "@/lib/storefront-payment";
 
@@ -119,7 +121,7 @@ async function withLockedOrder<T>(
     tx: Prisma.TransactionClient,
     order: StorefrontOrder,
   ) => Promise<T>,
-  options: { allowExpiredBound?: boolean } = {},
+  options: { allowExpiredBound?: boolean; allowReconciliation?: boolean } = {},
 ): Promise<T> {
   const result = await storefrontTransaction(async (tx) => {
     await tx.$queryRaw(
@@ -129,6 +131,18 @@ async function withLockedOrder<T>(
       where: { id: orderId, userId },
     });
     if (!order) throw new StorefrontOrderError("NOT_FOUND", "订单不存在", 404);
+    const canReconcile =
+      options.allowReconciliation &&
+      Boolean(order.externalTradeNo) &&
+      !order.redemptionCodeId &&
+      order.createdAt.getTime() >=
+        Date.now() - STOREFRONT_RECONCILIATION_WINDOW_MS &&
+      (order.status === "PENDING" ||
+        order.status === "PAID" ||
+        order.status === "EXPIRED");
+    if (canReconcile) {
+      return { expired: false, value: await operation(tx, order) } as const;
+    }
     if (isExpired(order)) {
       order = await tx.storefrontOrder.update({
         where: { id: order.id },
@@ -219,10 +233,12 @@ export async function readStorefrontQueryPassword(
   ) {
     throw new StorefrontOrderError("INVALID_STATUS", "订单已结束");
   }
-  return queryPasswordForOrder(order);
+  return storefrontQueryPasswordForOrder(order);
 }
 
-function queryPasswordForOrder(order: StorefrontOrder): string {
+export function storefrontQueryPasswordForOrder(
+  order: StorefrontOrder,
+): string {
   try {
     const password = decryptStorefrontQueryPassword(
       order.queryPasswordEncrypted,
@@ -275,7 +291,7 @@ export async function createStorefrontOrderForUser(
     if (reusable)
       return {
         order: reusable,
-        queryPassword: queryPasswordForOrder(reusable),
+        queryPassword: storefrontQueryPasswordForOrder(reusable),
       };
 
     const recent = await tx.storefrontOrder.count({
@@ -292,6 +308,9 @@ export async function createStorefrontOrderForUser(
         userId,
         status: { in: ["PENDING", "PAID"] },
         expiresAt: { gt: now },
+        // Binding extends expiresAt to 24 h; only the normal 30-minute
+        // window counts toward the limit, so bound orders cannot lock a user out.
+        createdAt: { gt: new Date(now.getTime() - STOREFRONT_ORDER_TTL_MS) },
       },
     });
     if (recent >= 6 || hourly >= 30 || active >= 6) {
@@ -427,7 +446,20 @@ export async function bindStorefrontBrowserOrder(
             409,
           );
         }
-        return { failed: false, order } as const;
+        // Rebinding the same checkout keeps extending the order so a late
+        // payment made from an old tab still lands on a valid order.
+        const extended = await tx.storefrontOrder.update({
+          where: { id: order.id },
+          data: {
+            expiresAt: new Date(
+              Math.max(
+                order.expiresAt.getTime(),
+                Date.now() + STOREFRONT_BOUND_ORDER_TTL_MS,
+              ),
+            ),
+          },
+        });
+        return { failed: false, order: extended } as const;
       }
       if (order.status !== "PENDING") {
         throw new StorefrontOrderError("INVALID_STATUS", "订单不可绑定", 409);
@@ -439,6 +471,12 @@ export async function bindStorefrontBrowserOrder(
           payUrl,
           externalProductId: order.productId,
           externalAmount: input.amount,
+          expiresAt: new Date(
+            Math.max(
+              order.expiresAt.getTime(),
+              Date.now() + STOREFRONT_BOUND_ORDER_TTL_MS,
+            ),
+          ),
         },
       });
       return { failed: false, order: bound } as const;
@@ -521,6 +559,167 @@ async function findLocalCard(
   return code;
 }
 
+type ExternalOrderCompletion = Pick<BrowserOrderDetail, "amount" | "goodsKey">;
+
+interface StorefrontCompletionResult {
+  order: StorefrontOrder;
+  balance: number | null;
+}
+
+function storefrontCompletionData(
+  order: StorefrontOrder,
+  redemptionCodeId: string,
+  external?: ExternalOrderCompletion,
+) {
+  return {
+    status: "COMPLETED" as const,
+    redemptionCodeId,
+    paidAt: order.paidAt ?? new Date(),
+    completedAt: new Date(),
+    lastErrorCode: null,
+    ...(external
+      ? {
+          externalProductId: external.goodsKey,
+          externalAmount: external.amount,
+        }
+      : {}),
+  };
+}
+
+async function completeStorefrontOrderWithCard(
+  tx: Prisma.TransactionClient,
+  order: StorefrontOrder,
+  userId: string,
+  rawCard: string,
+  external?: ExternalOrderCompletion,
+): Promise<StorefrontCompletionResult> {
+  if (order.status === "COMPLETED") {
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { credits: true },
+    });
+    return { order, balance: user.credits };
+  }
+
+  const code = await findLocalCard(tx, rawCard, order.credits);
+  const linked = await tx.storefrontOrder.findUnique({
+    where: { redemptionCodeId: code.id },
+    select: { id: true },
+  });
+  if (linked && linked.id !== order.id) {
+    throw new StorefrontOrderError(
+      "STOREFRONT_CARD_USED",
+      "充值卡密已使用",
+      409,
+    );
+  }
+
+  const redeemed = await tx.creditRedemption.findFirst({
+    where: { codeId: code.id },
+    select: { id: true, userId: true, credits: true },
+  });
+  const completion = storefrontCompletionData(order, code.id, external);
+  if (
+    code.usedCount === 1 &&
+    redeemed?.userId === userId &&
+    redeemed.credits === order.credits
+  ) {
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { credits: true },
+    });
+    const completed = await tx.storefrontOrder.update({
+      where: { id: order.id },
+      data: completion,
+    });
+    return { order: completed, balance: user.credits };
+  }
+  if (redeemed || code.usedCount !== 0) {
+    throw new StorefrontOrderError(
+      "STOREFRONT_CARD_USED",
+      "充值卡密已使用",
+      409,
+    );
+  }
+
+  const claimed = await tx.creditRedemptionCode.updateMany({
+    where: {
+      id: code.id,
+      credits: order.credits,
+      maxUses: 1,
+      perUserLimit: 1,
+      note: `${CARD_BATCH}:${order.credits}`,
+      revokedAt: null,
+      usedCount: 0,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    },
+    data: { usedCount: { increment: 1 } },
+  });
+  if (claimed.count !== 1) {
+    throw new StorefrontOrderError(
+      "STOREFRONT_CARD_USED",
+      "充值卡密已使用",
+      409,
+    );
+  }
+
+  await tx.creditRedemption.create({
+    data: { codeId: code.id, userId, credits: code.credits },
+  });
+  const credited = await tx.user.updateMany({
+    where: { id: userId, status: "ACTIVE" },
+    data: { credits: { increment: order.credits } },
+  });
+  if (credited.count !== 1) {
+    throw new StorefrontOrderError("USER_INACTIVE", "账户当前不可充值", 403);
+  }
+  const user = await tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { credits: true },
+  });
+  await tx.usageLog.create({
+    data: {
+      userId,
+      action: "storefront_recharge",
+      creditsDelta: order.credits,
+      metadata: {
+        orderId: order.id,
+        externalTradeNo: order.externalTradeNo,
+        redemptionCodeId: code.id,
+      },
+    },
+  });
+  const completed = await tx.storefrontOrder.update({
+    where: { id: order.id },
+    data: completion,
+  });
+  return { order: completed, balance: user.credits };
+}
+
+export async function redeemStorefrontOrderCard(
+  orderId: string,
+  userId: string,
+  rawCard: string,
+) {
+  try {
+    return await withLockedOrder(orderId, userId, async (tx, order) =>
+      completeStorefrontOrderWithCard(tx, order, userId, rawCard),
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new StorefrontOrderError(
+        "STOREFRONT_CARD_USED",
+        "充值卡密已使用",
+        409,
+      );
+    }
+    throw error;
+  }
+}
+
 export async function verifyStorefrontBrowserOrder(
   orderId: string,
   userId: string,
@@ -549,113 +748,70 @@ export async function verifyStorefrontBrowserOrder(
             409,
           );
         }
-        // Browser status is only a claim; a locally issued, single-use secret authorizes credit.
-        const code = await findLocalCard(tx, detail.cards[0], order.credits);
-        const linked = await tx.storefrontOrder.findUnique({
-          where: { redemptionCodeId: code.id },
-          select: { id: true },
-        });
-        if (linked && linked.id !== order.id) {
-          throw new StorefrontOrderError(
-            "STOREFRONT_CARD_USED",
-            "充值卡密已使用",
-            409,
-          );
-        }
-        const redeemed = await tx.creditRedemption.findFirst({
-          where: { codeId: code.id },
-          select: { id: true, userId: true, credits: true },
-        });
-        const completion = {
-          status: "COMPLETED" as const,
-          redemptionCodeId: code.id,
-          paidAt: order.paidAt ?? new Date(),
-          completedAt: new Date(),
-          externalProductId: detail.goodsKey,
-          externalAmount: detail.amount,
-          lastErrorCode: null,
-        };
-        if (
-          code.usedCount === 1 &&
-          redeemed?.userId === userId &&
-          redeemed.credits === order.credits
-        ) {
-          // Manual redemption by this owner already delivered the value; only link the order.
-          const user = await tx.user.findUniqueOrThrow({
-            where: { id: userId },
-            select: { credits: true },
-          });
-          const completed = await tx.storefrontOrder.update({
-            where: { id: order.id },
-            data: completion,
-          });
-          return { order: completed, balance: user.credits };
-        }
-        if (redeemed || code.usedCount !== 0) {
-          throw new StorefrontOrderError(
-            "STOREFRONT_CARD_USED",
-            "充值卡密已使用",
-            409,
-          );
-        }
-        const claimed = await tx.creditRedemptionCode.updateMany({
-          where: {
-            id: code.id,
-            credits: order.credits,
-            maxUses: 1,
-            perUserLimit: 1,
-            note: `${CARD_BATCH}:${order.credits}`,
-            revokedAt: null,
-            usedCount: 0,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-          },
-          data: { usedCount: { increment: 1 } },
-        });
-        if (claimed.count !== 1) {
-          throw new StorefrontOrderError(
-            "STOREFRONT_CARD_USED",
-            "充值卡密已使用",
-            409,
-          );
-        }
-        await tx.creditRedemption.create({
-          data: { codeId: code.id, userId, credits: code.credits },
-        });
-        // Claim the code before updating User, matching the manual redemption lock order.
-        const credited = await tx.user.updateMany({
-          where: { id: userId, status: "ACTIVE" },
-          data: { credits: { increment: order.credits } },
-        });
-        if (credited.count !== 1) {
-          throw new StorefrontOrderError(
-            "USER_INACTIVE",
-            "账户当前不可充值",
-            403,
-          );
-        }
-        const user = await tx.user.findUniqueOrThrow({
-          where: { id: userId },
-          select: { credits: true },
-        });
-        await tx.usageLog.create({
-          data: {
-            userId,
-            action: "storefront_recharge",
-            creditsDelta: order.credits,
-            metadata: {
-              orderId: order.id,
-              externalTradeNo: order.externalTradeNo,
-              redemptionCodeId: code.id,
-            },
-          },
-        });
-        const completed = await tx.storefrontOrder.update({
-          where: { id: order.id },
-          data: completion,
-        });
-        return { order: completed, balance: user.credits };
+        // The browser status is only a claim: completeStorefrontOrderWithCard
+        // re-validates the locally issued, single-use card before crediting.
+        return completeStorefrontOrderWithCard(
+          tx,
+          order,
+          userId,
+          detail.cards[0],
+          detail,
+        );
       },
       { allowExpiredBound: true },
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new StorefrontOrderError(
+        "STOREFRONT_CARD_USED",
+        "充值卡密已使用",
+        409,
+      );
+    }
+    throw error;
+  }
+}
+
+export async function reconcileStorefrontBrowserOrder(
+  orderId: string,
+  userId: string,
+  detail: BrowserOrderDetail,
+) {
+  try {
+    return await withLockedOrder(
+      orderId,
+      userId,
+      async (tx, order) => {
+        assertExternalOrderMatches(order, detail);
+        if (detail.status === 0 && detail.cards.length === 0) {
+          return { order, balance: null };
+        }
+        if (detail.status !== 1) {
+          throw new StorefrontOrderError(
+            "INVALID_STATUS",
+            "小铺订单尚未完成支付",
+            409,
+          );
+        }
+        if (detail.cards.length !== 1) {
+          throw new StorefrontOrderError(
+            "STOREFRONT_CARD_INVALID",
+            "订单必须包含一张充值卡密",
+            409,
+          );
+        }
+        return completeStorefrontOrderWithCard(
+          tx,
+          order,
+          userId,
+          detail.cards[0],
+          detail,
+        );
+      },
+      { allowReconciliation: true },
     );
   } catch (error) {
     if (

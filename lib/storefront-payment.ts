@@ -14,6 +14,8 @@ export const STOREFRONT_CREDITS_PER_YUAN = 100;
 export const STOREFRONT_ORDER_TTL_MS = 30 * 60 * 1000;
 /** Unbound orders are only reused while enough time is left to bind and pay. */
 export const STOREFRONT_ORDER_REUSE_MIN_REMAINING_MS = 20 * 60 * 1000;
+export const STOREFRONT_BOUND_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
+export const STOREFRONT_RECONCILIATION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 const ALLOWED_HOSTS = new Set(["wzyp.cn", "pay.ldxp.cn"]);
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{3,80}$/;
