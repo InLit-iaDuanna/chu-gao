@@ -283,7 +283,7 @@ export function WorkspaceShell({
       <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
         <DialogContent
           aria-describedby={undefined}
-          className="studio-workspace left-0 top-0 h-dvh w-[min(280px,calc(100vw-40px))] max-w-none translate-x-0 translate-y-0 rounded-none p-0"
+          className="studio-workspace left-0 top-0 h-dvh max-h-none w-[min(280px,calc(100vw-40px))] max-w-none translate-x-0 translate-y-0 rounded-none p-0"
         >
           <DialogTitle className="sr-only">对话与导航</DialogTitle>
           {sidebar}
