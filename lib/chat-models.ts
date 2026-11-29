@@ -163,7 +163,9 @@ export async function getChatCatalog() {
   return {
     ...pricing,
     models,
+    // 默认 Gemini 4 Hydrogen；没配置时退回 Opus 5.5 (Kiro)。
     defaultModelId:
+      models.find((model) => model.id === GEMINI_HYDROGEN_MODEL_ID)?.id ??
       models.find((model) => model.id === OPUS_MODEL_ID)?.id ??
       models[0]?.id ??
       "",

@@ -1,66 +1,100 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/ai-config", () => ({
-  DEFAULT_DEEPSEEK_BASE_URL: "https://ds.example",
-  getDeepSeekConfig: async () => ({ apiKey: "ds", baseUrl: "https://ds.example" }),
-}));
-vi.mock("@/lib/gemini-config", () => ({
-  getGeminiConfig: async () => ({ enabled: true, apiKey: "gm", baseUrl: "https://gm.example" }),
+  DEFAULT_DEEPSEEK_BASE_URL: "https://api.deepseek.com",
+  getDeepSeekConfig: vi.fn(),
 }));
 vi.mock("@/lib/model-call-log", () => ({
-  withModelCall: (_ctx: unknown, fn: (call: unknown) => unknown) =>
-    fn({ response: () => {}, usage: () => {} }),
+  withModelCall: (_context: unknown, run: (call: unknown) => unknown) =>
+    run({ response: () => {}, usage: () => {} }),
 }));
 
-import { callListenFlash } from "./chat-listen-flash";
+import { getDeepSeekConfig } from "@/lib/ai-config";
 
-const reply = (text: string, ms: number, ok = true) =>
-  new Promise<Response>((resolve) =>
-    setTimeout(
-      () =>
-        resolve(
-          new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
-            status: ok ? 200 : 503,
-          }),
-        ),
-      ms,
-    ),
+import {
+  callListenFlash,
+  flashEndpoint,
+  flashRequestBody,
+  generateListenReaction,
+} from "./chat-listen-flash";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const config = (apiKey: string) =>
+  vi.mocked(getDeepSeekConfig).mockResolvedValue({
+    enabled: false,
+    apiKey,
+    baseUrl: "https://api.deepseek.com/",
+    model: "deepseek-chat",
+    systemPrompt: "",
+  } as never);
+
+it("builds the chat completions address from any base", () => {
+  expect(flashEndpoint("https://api.deepseek.com/")).toBe(
+    "https://api.deepseek.com/v1/chat/completions",
   );
+  expect(flashEndpoint("https://gw.example.com/v1")).toBe(
+    "https://gw.example.com/v1/chat/completions",
+  );
+  expect(flashEndpoint("")).toBe("https://api.deepseek.com/v1/chat/completions");
+});
 
-const plan = (gemini: () => Promise<Response>, deepseek: () => Promise<Response>) =>
+it("asks Flash with thinking off", () => {
+  const body = flashRequestBody([{ role: "user", content: "hi" }], 24);
+  expect(body).toMatchObject({
+    model: "deepseek-flash",
+    max_tokens: 24,
+    stream: false,
+    thinking: { type: "disabled" },
+  });
+});
+
+it("stays out of the way without a DeepSeek key", async () => {
+  config("");
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await generateListenReaction([], ["累死了"])).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("ignores the optimizer switch and reads the reply", async () => {
+  config("sk-test");
+  const fetchMock = vi.fn(async () =>
+    Response.json({ choices: [{ message: { content: "care 抱抱" } }] }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await generateListenReaction([], ["累死了"])).toEqual({
+    reaction: "care",
+    line: "抱抱",
+  });
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("https://api.deepseek.com/v1/chat/completions");
+  expect(init.headers).toMatchObject({ Authorization: "Bearer sk-test" });
+});
+
+it("keeps the reaction but drops a murmur already said in this stretch", async () => {
+  config("sk-test");
   vi.stubGlobal(
     "fetch",
-    vi.fn((url: string) => (String(url).includes("gm.example") ? gemini() : deepseek())),
+    vi.fn(async () =>
+      Response.json({ choices: [{ message: { content: "care 辛苦了" } }] }),
+    ),
   );
+  expect(
+    await generateListenReaction([], ["还要改方案"], undefined, ["辛苦了"]),
+  ).toEqual({ reaction: "care", line: null });
+});
 
-const opts = { maxTokens: 40, operation: "t" };
-
-describe("quick layer hedging", () => {
-  beforeEach(() => vi.useRealTimers());
-  afterEach(() => vi.unstubAllGlobals());
-
-  it("uses Hydrogen when it answers before the hedge", async () => {
-    plan(() => reply("gm", 10), () => reply("ds", 10));
-    await expect(callListenFlash([], opts, 100)).resolves.toBe("gm");
-  });
-
-  it("lets DeepSeek win when Hydrogen is slow", async () => {
-    plan(() => reply("gm", 300), () => reply("ds", 10));
-    await expect(callListenFlash([], opts, 30)).resolves.toBe("ds");
-  });
-
-  it("falls back at once when Hydrogen fails", async () => {
-    plan(() => reply("", 5, false), () => reply("ds", 5));
-    await expect(callListenFlash([], opts, 10_000)).resolves.toBe("ds");
-  });
-
-  it("falls back when Hydrogen answers empty", async () => {
-    plan(() => reply("", 5), () => reply("ds", 5));
-    await expect(callListenFlash([], opts, 10_000)).resolves.toBe("ds");
-  });
-
-  it("rejects when both fail", async () => {
-    plan(() => reply("", 5, false), () => reply("", 5, false));
-    await expect(callListenFlash([], opts, 10)).rejects.toBeTruthy();
-  });
+it("throws on an upstream error so the caller can fall back", async () => {
+  config("sk-test");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("bad", { status: 401 })),
+  );
+  await expect(
+    callListenFlash([{ role: "user", content: "x" }], {
+      maxTokens: 10,
+      operation: "test",
+    }),
+  ).rejects.toBeTruthy();
 });

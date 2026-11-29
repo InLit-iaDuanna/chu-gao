@@ -5,7 +5,9 @@ const require = createRequire(import.meta.url);
 // postcss is not a direct dependency; borrow Tailwind's copy.
 const postcss = createRequire(require.resolve("@tailwindcss/postcss"))(
   "postcss",
-) as typeof import("postcss").default;
+) as (plugins: unknown[]) => {
+  process: (css: string, opts: { from: undefined }) => Promise<{ css: string }>;
+};
 const plugin = require("../postcss/old-webview.cjs");
 
 const run = async (css: string) => (await postcss([plugin()]).process(css, { from: undefined })).css;

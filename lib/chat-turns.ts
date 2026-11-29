@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { conversationAccessWhere } from "@/lib/conversation-access";
 import { getChatProfile } from "@/lib/chat-profiles";
+import { resolveChatModel } from "@/lib/chat-model-fallback";
 import { debitChatCredits } from "@/lib/chat-billing";
 import {
   chatInputTokenUpperBound,
@@ -523,10 +524,10 @@ async function resolveConversationMode(
 
 export async function createChatTurn(
   userId: string,
-  input: z.infer<typeof chatTurnSchema>,
+  requested: z.infer<typeof chatTurnSchema>,
   deviceId?: string | null,
 ) {
-  const { clientRequestId, ...content } = input;
+  const { clientRequestId, ...content } = requested;
   const inputHash = createHash("sha256")
     .update(JSON.stringify(content))
     .digest("hex");
@@ -538,6 +539,12 @@ export async function createChatTurn(
     deviceId,
   );
   if (existing) return existing;
+  // Hydrogen down or not admitted: run on the next model of the same price.
+  const runModelId = await resolveChatModel(userId, requested.modelId);
+  const input =
+    runModelId === requested.modelId
+      ? requested
+      : { ...requested, modelId: runModelId, reasoningEffort: undefined };
   await assertChatRuntimeAdmission(userId, input.modelId);
   const config = await getChatProfile(input.modelId);
   const contextBudgetTokens = normalizeChatContextBudget(
