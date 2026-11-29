@@ -20,7 +20,9 @@ export async function POST(request: Request) {
     .object({
       conversationId: z.string().min(1).max(64).nullable(),
       lines: z.array(z.string().min(1).max(2_000)).min(1).max(12),
-      murmurs: z.array(z.string().max(24)).max(6).optional(),
+      murmurs: z.array(z.string().max(32)).max(6).optional(),
+      // 对谈 asks for a blurted reply; 倾听 (default) for a nod.
+      mode: z.enum(["listen", "dialogue"]).optional(),
     })
     .strict()
     .safeParse(body.data);
@@ -55,6 +57,7 @@ export async function POST(request: Request) {
       parsed.data.lines,
       { userId: auth.userId!, ...(conversationId ? { conversationId } : {}) },
       parsed.data.murmurs ?? [],
+      parsed.data.mode ?? "listen",
     );
     return ok(result ?? { reaction: null, line: null });
   } catch (error) {

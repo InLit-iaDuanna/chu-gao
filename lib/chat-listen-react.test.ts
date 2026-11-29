@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
+  DIALOGUE_QUICK_PROMPT,
   LISTEN_REACT_PROMPT,
   parseReaction,
   reactMessages,
@@ -50,6 +51,17 @@ it("tells Flash what it already murmured in this stretch", () => {
   const [, user] = reactMessages([], ["加班到十点", "地铁上差点睡着"], ["辛苦了"]);
   expect(user.content).toContain("这一段你已经出过声：辛苦了");
   expect(user.content.endsWith("他刚说的这一句：地铁上差点睡着")).toBe(true);
+});
+
+it("对谈 asks for a blurted reply and allows a few more characters", () => {
+  const [system, user] = reactMessages([], ["我被老板夸了"], ["哈哈"], "dialogue");
+  expect(system.content).toBe(DIALOGUE_QUICK_PROMPT);
+  expect(user.content).toContain("这一段你已经顺口回过：哈哈");
+  expect(parseReaction("happy 哈哈哈真的假的", 8)).toEqual({
+    reaction: "happy",
+    line: "哈哈哈真的假的",
+  });
+  expect(parseReaction("wow 这也太太太太离谱了吧", 8).line).toBeNull();
 });
 
 it("works for the very first line of a new conversation", () => {

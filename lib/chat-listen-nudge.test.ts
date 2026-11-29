@@ -5,6 +5,7 @@ import {
   NUDGE_MAX_CHARS,
   cleanNudge,
   nudgeHistory,
+  nudgeInput,
   nudgeInstruction,
 } from "./chat-listen-nudge";
 
@@ -18,6 +19,17 @@ it("feeds only sent messages, opening with the user, silences spelled out", () =
   expect(history[0]).toEqual({ role: "user", content: "今天好累" });
   expect(history[1].content).toBe("（安静地听着，没有开口）");
   expect(String(history[2].content).length).toBeLessThan(700);
+});
+
+it("sees the lines already said that wait to go out", () => {
+  const input = nudgeInput(
+    [{ role: "USER", content: "昨天吵架了" }],
+    "stalled",
+    ["他说我不在乎", "其实我"],
+  );
+  const text = JSON.stringify(input);
+  expect(text).toContain("昨天吵架了");
+  expect(text).toContain("他说我不在乎\\n其实我");
 });
 
 it("keeps one short clean line", () => {

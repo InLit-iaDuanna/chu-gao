@@ -72,8 +72,17 @@ import {
   SHORT_MODE_MAX_OUTPUT_TOKENS,
   TALK_REASONING_EFFORT,
   trailingSilenceStreak,
+  endsWithQuestion,
+  isListenSilence,
   type ConversationMode,
 } from "@/lib/chat-conversation-mode";
+import {
+  normalizeTalk,
+  QUICK_REPLY_CHARS,
+  TALK_ENTRIES_MAX,
+  talkQuickReplies,
+  type TalkEntry,
+} from "@/lib/chat-talk";
 import {
   CHAT_TOOL_MAX_REQUESTS,
   chatRequestTools,
@@ -103,6 +112,19 @@ export const chatTurnSchema = z
     references: chatReferencesSchema.optional(),
     // Admin preview; ignored (treated as detail) for everyone else.
     conversationMode: z.enum(CONVERSATION_MODES).optional(),
+    // 对谈 / 倾听: the separate lines (and Xiie's quick replies between
+    // them) that `content` joins; kept only when they match it.
+    talk: z
+      .array(
+        z
+          .object({
+            from: z.enum(["user", "xiie"]),
+            text: z.string().max(CHAT_INPUT_MAX_CHARS),
+          })
+          .strict(),
+      )
+      .max(TALK_ENTRIES_MAX)
+      .optional(),
   })
   .strict()
   .refine(
@@ -469,6 +491,7 @@ async function resolveConversationMode(
   userId: string,
   conversationId: string,
   requested: ConversationMode | undefined,
+  talk: TalkEntry[] | null = null,
 ): Promise<{ mode: ConversationMode; instruction: string }> {
   const mode = normalizeConversationMode(requested);
   if (!isShortConversationMode(mode)) return { mode, instruction: "" };
@@ -478,19 +501,25 @@ async function resolveConversationMode(
   });
   if (user?.role !== "ADMIN")
     return { mode: DEFAULT_CONVERSATION_MODE, instruction: "" };
-  let silenceStreak = 0;
-  if (mode === "listen") {
-    const recent = await db.conversationMessage.findMany({
-      where: { conversationId, role: "ASSISTANT" },
-      orderBy: { createdAt: "desc" },
-      take: LISTEN_SILENCE_STREAK_MAX,
-      select: { content: true },
-    });
-    silenceStreak = trailingSilenceStreak(recent.map((row) => row.content));
-  }
+  const recent = await db.conversationMessage.findMany({
+    where: { conversationId, role: "ASSISTANT" },
+    orderBy: { createdAt: "desc" },
+    take: LISTEN_SILENCE_STREAK_MAX,
+    select: { content: true },
+  });
+  const texts = recent.map((row) => row.content);
+  const silenceStreak = mode === "listen" ? trailingSilenceStreak(texts) : 0;
+  const lastSpoken = texts.find((text) => text.trim() && !isListenSilence(text));
   return {
     mode,
-    instruction: conversationModeInstruction(mode, { silenceStreak }),
+    instruction: conversationModeInstruction(mode, {
+      silenceStreak,
+      lineCount: talk?.filter((entry) => entry.from === "user").length,
+      quickReplies: talk
+        ? talkQuickReplies(talk).map((text) => text.slice(0, QUICK_REPLY_CHARS * 2))
+        : undefined,
+      askedLast: mode === "dialogue" && endsWithQuestion(lastSpoken),
+    }),
   };
 }
 
@@ -543,12 +572,18 @@ export async function createChatTurn(
       );
     }
   }
+  const deckLayout = isDeckLayoutRequest(input.content);
+  const talkEntries =
+    !deckLayout && input.conversationMode && input.conversationMode !== "detail"
+      ? normalizeTalk(input.talk, input.content)
+      : null;
   const conversationMode = await resolveConversationMode(
     userId,
     input.conversationId,
     // Laying out an outline as editable slides needs the deck contract and
     // the full output budget, whatever mode the dock is in.
-    isDeckLayoutRequest(input.content) ? undefined : input.conversationMode,
+    deckLayout ? undefined : input.conversationMode,
+    talkEntries,
   );
   const modeInstruction = conversationMode.instruction;
   // 对谈 / 倾听 are quick spoken turns: a short contract, three tools, no
@@ -556,7 +591,15 @@ export async function createChatTurn(
   // effort, so each line costs about a third of a detail turn.
   const talk = isShortConversationMode(conversationMode.mode);
   const webSearch = input.webSearch && !talk;
-  const storedContent = talk ? { ...content, webSearch: false } : content;
+  const { talk: _talk, ...plainContent } = content;
+  // The lines are kept only for a talk turn whose lines match the content.
+  const storedContent = talk
+    ? {
+        ...plainContent,
+        webSearch: false,
+        ...(talkEntries ? { talk: talkEntries } : {}),
+      }
+    : plainContent;
   // The Anthropic relay answers its own web_search tool with canned text, so
   // those models search through the application tool instead.
   const searchAsTool = chatSearchAsTool(config.transport, webSearch);

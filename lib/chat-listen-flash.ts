@@ -3,7 +3,9 @@ import {
   parseReaction,
   reactMessages,
   type ListenReaction,
+  type QuickLayerMode,
 } from "@/lib/chat-listen-react";
+import { QUICK_REPLY_CHARS } from "@/lib/chat-talk";
 import { withModelCall, type ModelCallContext } from "@/lib/model-call-log";
 import { providerError } from "@/lib/providers/diagnostics";
 
@@ -98,14 +100,19 @@ export async function generateListenReaction(
   lines: string[],
   logContext?: ModelCallContext,
   murmurs: string[] = [],
+  mode: QuickLayerMode = "listen",
 ): Promise<{ reaction: ListenReaction; line: string | null } | null> {
-  const text = await callListenFlash(reactMessages(history, lines, murmurs), {
-    maxTokens: 24,
-    operation: "chat.listen_react",
-    logContext,
-  });
+  const dialogue = mode === "dialogue";
+  const text = await callListenFlash(
+    reactMessages(history, lines, murmurs, mode),
+    {
+      maxTokens: dialogue ? 40 : 24,
+      operation: dialogue ? "chat.dialogue_quick" : "chat.listen_react",
+      logContext,
+    },
+  );
   if (text === null) return null;
-  const result = parseReaction(text);
+  const result = parseReaction(text, dialogue ? QUICK_REPLY_CHARS : undefined);
   // Saying the same thing twice in one stretch sounds like a machine.
   return result.line && murmurs.includes(result.line)
     ? { ...result, line: null }

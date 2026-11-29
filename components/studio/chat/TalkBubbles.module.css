@@ -1,0 +1,168 @@
+/*
+ * 对谈 / 倾听 as a chat: bubbles that land one by one, and Xiie typing in a
+ * chunky pixel speech box while a reply is on its way.
+ */
+
+.sequence {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bubble {
+  margin: 0;
+  max-width: min(75%, 34rem);
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 1rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.user {
+  align-self: flex-end;
+  background: rgb(var(--studio-bubble));
+}
+
+.xiie {
+  align-self: flex-start;
+  border: 1px solid rgb(var(--border));
+  background: rgb(var(--surface));
+}
+
+/* A quick reply is a murmur: a little smaller and lighter than a real one. */
+.quick {
+  font-size: 0.94rem;
+  color: rgb(var(--text-muted));
+}
+
+.landed {
+  animation: talk-land 0.26s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  transform-origin: 0 100%;
+}
+
+.user.landed {
+  transform-origin: 100% 100%;
+}
+
+@keyframes talk-land {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+}
+
+/* ---- Xiie is typing ---------------------------------------------------- */
+
+.typing {
+  --typing-ink: #5b4037;
+  --typing-paper: #fbe9c0;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 4px 0 4px 2px;
+}
+
+/* A speech box drawn the way old games draw them: a 4px ink frame with
+ * the corners left out, and a stepped tail pointing at Xiie. */
+.box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 4px 10px;
+  padding: 10px 16px 10px 18px;
+  background: var(--typing-paper);
+  color: var(--typing-ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 20px;
+  box-shadow:
+    0 -4px 0 0 var(--typing-ink),
+    0 4px 0 0 var(--typing-ink),
+    -4px 0 0 0 var(--typing-ink),
+    4px 0 0 0 var(--typing-ink),
+    0 8px 0 0 rgb(0 0 0 / 0.16);
+  /* Shows ~0.6 s after typing starts, so a quick tap never flashes it. */
+  animation: talk-box-in 0.22s steps(3, end) 0.6s backwards;
+}
+
+.box::before,
+.box::after {
+  content: "";
+  position: absolute;
+  width: 4px;
+  height: 4px;
+}
+
+/* Tail: two ink steps and a paper fill, down and to the left. */
+.box::before {
+  left: -8px;
+  bottom: -4px;
+  background: var(--typing-ink);
+  box-shadow:
+    -4px 4px 0 0 var(--typing-ink),
+    4px 4px 0 0 var(--typing-ink);
+}
+
+.box::after {
+  left: -4px;
+  bottom: 0;
+  background: var(--typing-paper);
+  box-shadow: 0 -4px 0 0 var(--typing-paper);
+}
+
+.dots {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 12px;
+}
+
+.dot {
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  animation: talk-dot 1.2s steps(1, end) infinite;
+}
+
+.dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes talk-dot {
+  0%,
+  55%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-4px);
+  }
+  35% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes talk-box-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landed,
+  .box,
+  .dot {
+    animation: none;
+  }
+}

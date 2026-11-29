@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   conversationModeInstruction,
+  endsWithQuestion,
   isListenSilence,
   latestMessageSuffix,
   LISTEN_SILENCE_MARKER,
@@ -39,6 +40,24 @@ describe("conversation modes", () => {
         silenceStreak: LISTEN_SILENCE_STREAK_MAX,
       }),
     ).toContain("必须开口");
+  });
+
+  it("dialogue asks for short lines and knows what was already blurted", () => {
+    const plain = conversationModeInstruction("dialogue");
+    expect(plain).toContain("每条单独一行");
+    expect(plain).not.toContain("顺口回过");
+    expect(plain).not.toContain("上一条已经问过");
+    const batch = conversationModeInstruction("dialogue", {
+      lineCount: 3,
+      quickReplies: ["啊…抱抱"],
+      askedLast: true,
+    });
+    expect(batch).toContain("连着发的 3 条消息");
+    expect(batch).toContain("「啊…抱抱」");
+    expect(batch).toContain("不要再以问题结尾");
+    expect(endsWithQuestion("你呢？")).toBe(true);
+    expect(endsWithQuestion("你呢？”")).toBe(true);
+    expect(endsWithQuestion("我觉得行。")).toBe(false);
   });
 
   it("counts trailing silences only", () => {

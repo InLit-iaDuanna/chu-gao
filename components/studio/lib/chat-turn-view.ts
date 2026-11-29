@@ -3,7 +3,7 @@ import type { Conversation, ConversationMessage } from "./types";
 
 export type SubmittedChatMessage = Pick<
   ConversationMessage,
-  "content" | "chatReferences"
+  "content" | "chatReferences" | "chatTalk"
 >;
 
 export type ManagedChatView = ChatTurnView & {

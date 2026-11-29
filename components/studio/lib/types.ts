@@ -199,6 +199,8 @@ export interface ConversationMessage {
   chatStatus?: string;
   chatError?: string | null;
   chatReferences?: import("@/lib/chat-references-types").ChatReferenceView[];
+  /** 对谈 / 倾听: the lines and quick replies this user message joins. */
+  chatTalk?: import("@/lib/chat-talk").TalkEntry[];
   chatSources?: import("@/lib/chat-search").ChatSearchSource[];
   chatUsage?: Record<string, unknown> | null;
   chatBilling?: import("@/lib/turn-credit-types").CreditSettlement | null;

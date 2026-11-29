@@ -1,9 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { TalkEntry } from "@/lib/chat-talk";
+
 import {
   LISTEN_IDLE_MS,
   LISTEN_STALL_MS,
+  QUICK_BREATH_MS,
   useListenQueue,
 } from "./listen-queue";
 
@@ -12,7 +15,9 @@ afterEach(() => vi.useRealTimers());
 
 type Props = Parameters<typeof useListenQueue>[0];
 const setup = () => {
-  const flush = vi.fn(async (_content: string) => true);
+  const flush = vi.fn(
+    async (_content: string, _entries: TalkEntry[]) => true,
+  );
   const onNudge = vi.fn();
   const base: Props = {
     enabled: true,
@@ -26,11 +31,12 @@ const setup = () => {
     initialProps: base,
   });
   const set = (patch: Partial<Props>) => hook.rerender({ ...base, ...patch });
-  return { ...hook, flush, onNudge, set };
+  const sent = () => flush.mock.calls.at(-1)?.[0];
+  return { ...hook, flush, onNudge, set, sent };
 };
 
-it("sends lines said in a row as one message once the box is empty and still", async () => {
-  const { result, flush } = setup();
+it("sends lines said in a row as one batch that keeps every line apart", async () => {
+  const { result, flush, sent } = setup();
   act(() => result.current.push("今天好累"));
   act(() => vi.advanceTimersByTime(1_000));
   act(() => result.current.push("开了三个会"));
@@ -39,12 +45,36 @@ it("sends lines said in a row as one message once the box is empty and still", a
   act(() => vi.advanceTimersByTime(LISTEN_IDLE_MS - 10));
   expect(flush).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(20));
-  expect(flush).toHaveBeenCalledWith("今天好累\n开了三个会");
+  expect(sent()).toBe("今天好累\n开了三个会");
+  expect(flush.mock.calls[0][1]).toEqual([
+    { from: "user", text: "今天好累" },
+    { from: "user", text: "开了三个会" },
+  ]);
   expect(result.current.lines).toEqual([]);
 });
 
-it("never sends while something is in the box or a reply is in flight", async () => {
+it("keeps Xiie's quick reply in order and waits for one that is coming", async () => {
   const { result, flush, set } = setup();
+  act(() => result.current.push("我今天被老板夸了"));
+  set({ hold: true });
+  act(() => vi.advanceTimersByTime(LISTEN_IDLE_MS * 2));
+  expect(flush).not.toHaveBeenCalled();
+  act(() => result.current.pushQuick("哇真的假的"));
+  set({ hold: false });
+  act(() => vi.advanceTimersByTime(QUICK_BREATH_MS - 100));
+  expect(flush).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTime(200));
+  expect(flush.mock.calls[0]).toEqual([
+    "我今天被老板夸了",
+    [
+      { from: "user", text: "我今天被老板夸了" },
+      { from: "xiie", text: "哇真的假的" },
+    ],
+  ]);
+});
+
+it("never sends while something is in the box or a reply is in flight", async () => {
+  const { result, flush, set, sent } = setup();
   act(() => result.current.push("第一句"));
   set({ busy: true });
   act(() => vi.advanceTimersByTime(LISTEN_IDLE_MS * 3));
@@ -55,7 +85,7 @@ it("never sends while something is in the box or a reply is in flight", async ()
   act(() => vi.advanceTimersByTime(LISTEN_IDLE_MS - 100));
   expect(flush).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(200));
-  expect(flush).toHaveBeenCalledWith("第一句");
+  expect(sent()).toBe("第一句");
 });
 
 it("speaks up once when text sits untouched in the box", () => {
@@ -92,7 +122,7 @@ it("does not count steady typing as hesitating, but does count rewriting", () =>
 });
 
 it("puts a refused batch back and holds it until the user speaks again", async () => {
-  const { result, flush } = setup();
+  const { result, flush, sent } = setup();
   flush.mockResolvedValueOnce(false);
   act(() => result.current.push("一"));
   await act(async () => vi.advanceTimersByTime(LISTEN_IDLE_MS));
@@ -101,16 +131,16 @@ it("puts a refused batch back and holds it until the user speaks again", async (
   expect(flush).toHaveBeenCalledTimes(1);
   act(() => result.current.push("二"));
   await act(async () => vi.advanceTimersByTime(LISTEN_IDLE_MS));
-  expect(flush).toHaveBeenLastCalledWith("一\n二");
+  expect(sent()).toBe("一\n二");
 });
 
-it("sends at once when leaving 倾听 and drops lines on switching threads", async () => {
-  const { result, flush, set } = setup();
+it("sends at once when leaving the mode and drops lines on switching threads", async () => {
+  const { result, set, sent } = setup();
   act(() => result.current.push("留着"));
   set({ conversationKey: "c2" });
   expect(result.current.lines).toEqual([]);
   act(() => result.current.push("马上发"));
   set({ conversationKey: "c2", enabled: false });
   await act(async () => vi.advanceTimersByTime(0));
-  expect(flush).toHaveBeenCalledWith("马上发");
+  expect(sent()).toBe("马上发");
 });

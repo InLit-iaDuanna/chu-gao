@@ -1,5 +1,6 @@
 import type { ConversationMessageRole, Prisma } from "@prisma/client";
 import { storedChatReferences } from "@/lib/chat-references-types";
+import { normalizeTalk } from "@/lib/chat-talk";
 import { conversationStorageView } from "@/lib/conversation-access";
 import { db } from "@/lib/db";
 
@@ -23,6 +24,8 @@ const conversationInclude = {
       id: true,
       activeAttemptId: true,
       chargedCredits: true,
+      // 对谈 / 倾听 keep the separate lines of a batch in the turn input.
+      input: true,
       attempts: {
         select: {
           id: true,
@@ -241,6 +244,16 @@ export async function serializeConversation(
         ] as const,
     ),
   );
+  const talks = new Map(
+    (row.chatTurns ?? []).flatMap((turn) => {
+      const input = turn.input as Record<string, unknown> | null;
+      const talk =
+        input && typeof input.content === "string"
+          ? normalizeTalk(input.talk, input.content)
+          : null;
+      return talk ? [[turn.id, talk] as const] : [];
+    }),
+  );
   const chatAttempts = new Map(
     (row.chatTurns ?? []).flatMap((turn) =>
       turn.attempts.map(
@@ -283,6 +296,9 @@ export async function serializeConversation(
       chatTurnId: message.chatTurnId ?? undefined,
       chatAttemptId: message.chatAttemptId ?? undefined,
       chatStatus: message.chatStatus ?? undefined,
+      ...(message.role === "USER" && message.chatTurnId && talks.has(message.chatTurnId)
+        ? { chatTalk: talks.get(message.chatTurnId) }
+        : {}),
       chatAttemptNumber: message.chatAttemptId
         ? chatAttempts.get(message.chatAttemptId)?.number
         : undefined,

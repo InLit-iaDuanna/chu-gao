@@ -71,6 +71,11 @@ import {
   requestListenReaction,
   useListenQueue,
 } from "./lib/listen-queue";
+import {
+  quickReplyTiming,
+  TALK_PACING,
+  type TalkEntry,
+} from "@/lib/chat-talk";
 import type { XiieCue, XiiePose } from "./chat/Xiie";
 import {
   isListenSilence,
@@ -1777,6 +1782,8 @@ export function StudioApp({
     forcedModel?: ModelInfo,
     /** Option text from an assistant ask card or quick reply: sent as a chat message without touching the draft. */
     quickReply?: string,
+    /** 对谈 / 倾听: the separate lines (and Xiie's quick replies) `quickReply` joins. */
+    talk?: TalkEntry[],
   ): Promise<boolean> => {
     const isQuickReply = quickReply !== undefined && !confirmed;
     const activeMode = isQuickReply ? "chat" : modeRef.current;
@@ -1900,12 +1907,17 @@ export function StudioApp({
     const chatRequest = chatReferenceRequest(
       imageSubmission ? [] : submittedReferences,
     );
+    const submittedTalk =
+      isQuickReply && talk?.length && me?.role === "ADMIN" && conversationMode !== "detail"
+        ? talk
+        : undefined;
     const submittedMessage: SubmittedChatMessage = {
       content,
       chatReferences: chatRequest.references.map((ref, index) => ({
         ...ref,
         previewUrl: submittedReferences[index].previewUrl,
       })),
+      ...(submittedTalk ? { chatTalk: submittedTalk } : {}),
     };
     setPending(submittedMessage);
     let current = conversation;
@@ -1979,6 +1991,7 @@ export function StudioApp({
           ...(me?.role === "ADMIN" && conversationMode !== "detail"
             ? { conversationMode }
             : {}),
+          ...(submittedTalk ? { talk: submittedTalk } : {}),
           ...chatRequest,
           signal: controller.signal,
           handlers: {
@@ -2289,6 +2302,23 @@ export function StudioApp({
   // 对谈 and 倾听 are full duplex: lines queue while the user talks and go
   // out together once they pause; only 倾听 lets the model stay silent.
   const listenDuplex = shortConversation;
+  const talkMode =
+    shortConversation && (conversationMode === "dialogue" || conversationMode === "listen")
+      ? conversationMode
+      : null;
+  const talkModeRef = useRef(talkMode);
+  talkModeRef.current = talkMode;
+  // 对谈: Xiie's blurted reply on its way; the batch waits for it.
+  const [quickPending, setQuickPending] = useState(false);
+  const [quickTyping, setQuickTyping] = useState(false);
+  const quickTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pushQuickRef = useRef<(line: string) => void>(() => undefined);
+  const dropQuick = () => {
+    quickTimers.current.forEach(clearTimeout);
+    quickTimers.current = [];
+    setQuickPending(false);
+    setQuickTyping(false);
+  };
   // What Xiie says when the user hesitates; cleared once they talk again.
   const [listenNudge, setListenNudge] = useState<{
     key: string;
@@ -2304,6 +2334,7 @@ export function StudioApp({
   const dropListenReaction = () => {
     reactionSeq.current += 1;
     setListenReaction(null);
+    dropQuick();
   };
   const listenDraftRef = useRef(prompt);
   listenDraftRef.current = prompt;
@@ -2315,13 +2346,62 @@ export function StudioApp({
     if (listenMurmurs.current.key !== key)
       listenMurmurs.current = { key, list: [] };
     const seq = (reactionSeq.current += 1);
+    const dialogue = talkModeRef.current === "dialogue";
+    const saidAt = Date.now();
+    // A newer line replaces a blurt still on its way (one already said stays).
+    quickTimers.current.forEach(clearTimeout);
+    quickTimers.current = [];
+    setQuickTyping(false);
+    setQuickPending(dialogue);
     void requestListenReaction({
       conversationId,
       lines,
       murmurs: listenMurmurs.current.list,
+      mode: dialogue ? "dialogue" : "listen",
     }).then((result) => {
-      if (!result || reactionSeq.current !== seq) return;
+      if (reactionSeq.current !== seq) return;
+      if (!result) {
+        setQuickPending(false);
+        return;
+      }
       const kind = LISTEN_REACTION_CUES[result.reaction];
+      if (dialogue) {
+        const cue = kind ? { id: seq, kind } : null;
+        if (!result.line) {
+          // Nothing to blurt: Xiie just nods, a moment after reading.
+          setQuickPending(false);
+          setListenReaction({ key, cue, line: null });
+          return;
+        }
+        const line = result.line;
+        const timing = quickReplyTiming(
+          lines.at(-1) ?? "",
+          line,
+          TALK_PACING.dialogue,
+        );
+        const elapsed = Date.now() - saidAt;
+        if (timing.typingFromMs !== null)
+          quickTimers.current.push(
+            setTimeout(
+              () => setQuickTyping(true),
+              Math.max(0, timing.typingFromMs - elapsed),
+            ),
+          );
+        quickTimers.current.push(
+          setTimeout(() => {
+            if (reactionSeq.current !== seq || activeRef.current !== conversationId)
+              return;
+            quickTimers.current = [];
+            setQuickTyping(false);
+            if (listenMurmurs.current.key === key)
+              listenMurmurs.current.list = [...listenMurmurs.current.list, line];
+            pushQuickRef.current(line);
+            setListenReaction({ key, cue, line: null });
+            setQuickPending(false);
+          }, Math.max(0, timing.totalMs - elapsed)),
+        );
+        return;
+      }
       // Already typing again: the nod still shows, the murmur would interrupt.
       const line = listenDraftRef.current.trim() ? null : result.line;
       if (line && listenMurmurs.current.key === key)
@@ -2329,6 +2409,10 @@ export function StudioApp({
       setListenReaction({ key, cue: kind ? { id: seq, kind } : null, line });
     });
   };
+  // A blurt never follows the user into another conversation or mode.
+  useEffect(() => {
+    dropQuick();
+  }, [activeId, talkMode]);
   // Once the user talks again Xiie goes back to just listening.
   useEffect(() => {
     if (prompt.trim())
@@ -2339,23 +2423,29 @@ export function StudioApp({
   const listenQueue = useListenQueue({
     enabled: listenDuplex,
     busy: busy || chatCompacting || threadLoading,
+    hold: quickPending,
     draft: listenDuplex ? prompt : "",
     conversationKey: activeId,
-    flush: (content) => {
+    pacing: talkMode ? TALK_PACING[talkMode] : undefined,
+    flush: (content, entries) => {
       setListenNudge(null);
       dropListenReaction();
       listenMurmurs.current = { key: "", list: [] };
-      return sendRef.current(undefined, undefined, content);
+      return sendRef.current(undefined, undefined, content, entries);
     },
     onNudge: (reason) => {
       const conversationId = activeRef.current;
-      if (!conversationId || !chatModel) return;
+      // A friend in a chat does not chase you while you type; only a
+      // listener says something to someone who hesitates.
+      if (!conversationId || !chatModel || talkModeRef.current !== "listen")
+        return;
       dropListenReaction();
       setListenNudge({ key: conversationId, line: null });
       void requestListenNudge({
         conversationId,
         modelId: chatModel.id,
         reason,
+        lines: listenQueueLines.current,
       }).then((line) =>
         setListenNudge((value) =>
           value?.key === conversationId && !value.line
@@ -2367,6 +2457,9 @@ export function StudioApp({
       );
     },
   });
+  pushQuickRef.current = listenQueue.pushQuick;
+  const listenQueueLines = useRef<string[]>([]);
+  listenQueueLines.current = listenQueue.lines;
   const shownNudge =
     listenDuplex && listenNudge?.key === activeId ? listenNudge : null;
   const shownReaction =
@@ -2756,7 +2849,9 @@ export function StudioApp({
               }
               onOpenDeck={handleOpenDeck}
               compact={shortConversation}
-              listenQueue={listenQueue.lines}
+              talkMode={talkMode}
+              talkQueue={listenQueue.entries}
+              talkTyping={quickTyping}
               listenPose={listenPose}
               listenLine={shownNudge?.line ?? shownReaction?.line ?? null}
               listenCue={shownReaction?.cue ?? null}

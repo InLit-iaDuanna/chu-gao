@@ -21,6 +21,8 @@ export async function POST(request: Request) {
       conversationId: z.string().min(1).max(64),
       modelId: z.string().min(1).max(64),
       reason: z.enum(["stalled", "rewriting"]),
+      // Lines already said in this stretch that are not sent yet.
+      lines: z.array(z.string().min(1).max(2_000)).max(12).optional(),
     })
     .strict()
     .safeParse(body.data);
@@ -54,6 +56,7 @@ export async function POST(request: Request) {
       rows.reverse(),
       parsed.data.reason,
       { userId: auth.userId!, conversationId: conversation.id },
+      parsed.data.lines ?? [],
     );
     return ok({ line });
   } catch (error) {

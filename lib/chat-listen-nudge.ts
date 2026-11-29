@@ -77,8 +77,15 @@ export function cleanNudge(text: string): string | null {
 export function nudgeInput(
   messages: { role: string; content: string }[],
   reason: ListenNudgeReason,
+  /** Lines the user already said that wait to go out together. */
+  queued: string[] = [],
 ): UpstreamChatMessage[] {
-  const history = nudgeHistory(messages);
+  const waiting = queued.map((line) => line.trim()).filter(Boolean);
+  const history = nudgeHistory(
+    waiting.length
+      ? [...messages, { role: "user", content: waiting.join("\n") }]
+      : messages,
+  );
   const note = nudgeInstruction(reason);
   const last = history.at(-1);
   // Keep the note attached to the last real message when the user spoke last.
@@ -100,8 +107,9 @@ export async function generateListenNudge(
   messages: { role: string; content: string }[],
   reason: ListenNudgeReason,
   logContext?: ModelCallContext,
+  queued: string[] = [],
 ): Promise<string | null> {
-  const input = nudgeInput(messages, reason);
+  const input = nudgeInput(messages, reason, queued);
   // Flash answers in about a second; the main model is the fallback.
   try {
     const quick = await callListenFlash(

@@ -1,4 +1,8 @@
 import { isListenSilence } from "@/lib/chat-conversation-mode";
+import { QUICK_REPLY_CHARS } from "@/lib/chat-talk";
+
+/** Which quick layer is asked for: 倾听's nod or 对谈's blurted reply. */
+export type QuickLayerMode = "listen" | "dialogue";
 
 /**
  * 倾听 (admin preview): how Xiie reacts the moment the user pauses after a
@@ -36,6 +40,22 @@ care 辛苦了
 curious 然后呢
 大多数时候只输出反应词本身，不要每句都出声：一段话里最多出声一两次，这一段已经说过的话不要再说。出声也只是语气词或很短的接话：不提建议，不分析，不评价对错，不复述他的话，不替任何人猜想法，不加表情符号。`;
 
+export const DIALOGUE_QUICK_PROMPT = `你是 Xiie，一只很会聊天的小蜥蜴，正在和朋友用手机聊天。对方刚发来一条消息，你先不认真回答（等下你会想一想再好好回），现在只是看到消息的一瞬间，下意识地顺口回一句，就像真人看到消息先回的“哈哈哈真的假的”“啊这…”“我也是！”。
+先选一个反应词：
+listen：平常的话，不用急着接
+nod：认同、懂了
+happy：好笑、开心、好消息
+care：累、难过、委屈
+wow：意外、离谱、很大的事
+curious：话没说完、有悬念、没太懂
+只输出一行：反应词，可以再跟一个空格和你顺口回的话（一般 2 到 6 个字，最多 ${QUICK_REPLY_CHARS} 个字），例如：
+happy 哈哈哈真的假的
+wow 啊？太离谱了
+care 啊…抱抱
+nod 懂了懂了
+curious 然后呢然后呢
+大约一半的消息值得顺口回一句，平淡的叙述、话明显还没说完、或者刚刚已经回过的，只输出反应词。顺口的话是情绪和语气，不是答案：不回答问题、不给建议、不分析、不复述他的话。对方在认真问你问题时，最多回“我想想”这类。口语，可以带语气词和中文标点，不加表情符号，这一段已经说过的话不要再说。`;
+
 const clip = (text: string, limit: number) =>
   text.length > limit ? `${text.slice(0, limit)}…` : text;
 
@@ -47,12 +67,15 @@ export function reactMessages(
   history: { role: string; content: string }[],
   lines: string[],
   murmurs: string[] = [],
+  mode: QuickLayerMode = "listen",
 ): { role: "system" | "user" | "assistant"; content: string }[] {
   const spoken = murmurs
     .map((murmur) => murmur.trim())
     .filter(Boolean)
     .slice(-REACT_MURMURS)
-    .map((murmur) => clip(murmur, REACT_LINE_CHARS));
+    .map((murmur) =>
+      clip(murmur, mode === "dialogue" ? QUICK_REPLY_CHARS : REACT_LINE_CHARS),
+    );
   const said = lines
     .map((line) => line.trim())
     .filter(Boolean)
@@ -72,14 +95,19 @@ export function reactMessages(
   const latest = said.at(-1) ?? "";
   const before = said.slice(0, -1);
   return [
-    { role: "system", content: LISTEN_REACT_PROMPT },
+    {
+      role: "system",
+      content: mode === "dialogue" ? DIALOGUE_QUICK_PROMPT : LISTEN_REACT_PROMPT,
+    },
     {
       role: "user",
       content: [
         earlier.length ? `前面聊过：\n${earlier.join("\n")}` : "",
         before.length ? `这一段他已经说了：\n${before.join("\n")}` : "",
         spoken.length
-          ? `这一段你已经出过声：${spoken.join("、")}（这次能不出声就不出声，绝不重复）`
+          ? mode === "dialogue"
+            ? `这一段你已经顺口回过：${spoken.join("、")}（不要重复，也别每条都回）`
+            : `这一段你已经出过声：${spoken.join("、")}（这次能不出声就不出声，绝不重复）`
           : "",
         `他刚说的这一句：${latest}`,
       ]
@@ -93,7 +121,10 @@ const isReaction = (value: string): value is ListenReaction =>
   (LISTEN_REACTIONS as readonly string[]).includes(value);
 
 /** The reaction word and an optional murmur; anything unusable is silence. */
-export function parseReaction(text: string): {
+export function parseReaction(
+  text: string,
+  limit = REACT_LINE_CHARS,
+): {
   reaction: ListenReaction;
   line: string | null;
 } {
@@ -110,7 +141,7 @@ export function parseReaction(text: string): {
     .trim();
   const line =
     murmur &&
-    murmur.length <= REACT_LINE_CHARS &&
+    [...murmur].length <= limit &&
     !/[a-zA-Z]{3,}/.test(murmur) &&
     /[\p{L}\p{N}]/u.test(murmur)
       ? murmur

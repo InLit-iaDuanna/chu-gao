@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ListenReaction } from "@/lib/chat-listen-react";
+import type { ListenReaction, QuickLayerMode } from "@/lib/chat-listen-react";
+import {
+  idleWaitMs,
+  talkUserText,
+  type TalkEntry,
+  type TalkPacing,
+} from "@/lib/chat-talk";
 
 import type { XiieCue } from "../chat/Xiie";
 import { request } from "./api";
@@ -18,6 +24,8 @@ export const LISTEN_STALL_MS = 30_000;
 export const LISTEN_REWRITES = 3;
 /** An erasure only counts once at least this many characters went. */
 const ERASE_CHARS = 4;
+/** After a quick reply lands, the batch waits at least this much longer. */
+export const QUICK_BREATH_MS = 1_500;
 
 export type ListenNudgeReason = "stalled" | "rewriting";
 
@@ -26,6 +34,8 @@ export async function requestListenNudge(input: {
   conversationId: string;
   modelId: string;
   reason: ListenNudgeReason;
+  /** Lines said in this stretch that are not sent yet. */
+  lines?: string[];
 }): Promise<string | null> {
   try {
     const result = await request<{ line: string | null }>(
@@ -60,6 +70,8 @@ export async function requestListenReaction(input: {
   lines: string[];
   /** What Xiie already murmured in this stretch, so it does not repeat. */
   murmurs: string[];
+  /** 对谈 asks for a blurted quick reply instead of a nod. */
+  mode?: QuickLayerMode;
 }): Promise<{ reaction: ListenReaction; line: string | null } | null> {
   try {
     const result = await request<{
@@ -77,34 +89,49 @@ export async function requestListenReaction(input: {
 }
 
 /**
- * 倾听 as a full-duplex conversation: the user keeps talking line after line
- * without waiting for the assistant. Lines pile up here and go out as one
- * message once the box has been empty and still for a while and no reply is
- * in flight, so a burst of short lines costs one model call. While the user
- * is typing nothing is sent; if they hesitate (text sits untouched, or they
- * keep writing and erasing) `onNudge` fires once per stretch of talk.
+ * 对谈 / 倾听 as a full-duplex chat: the user keeps sending line after line
+ * without waiting for the assistant. Lines (and Xiie's quick replies between
+ * them) pile up here as separate bubbles and go out as one batch once the
+ * box has been empty and still for a while and no reply is in flight, so a
+ * burst of short lines costs one model call but still reads as a burst.
+ * While the user is typing nothing is sent; if they hesitate (text sits
+ * untouched, or they keep writing and erasing) `onNudge` fires once per
+ * stretch of talk.
  */
 export function useListenQueue({
   enabled,
   busy,
+  hold = false,
   draft,
   conversationKey,
+  pacing,
   flush,
   onNudge,
 }: {
   enabled: boolean;
   /** A reply is in flight; new lines wait for it. */
   busy: boolean;
+  /** Xiie is about to blurt a quick reply; the batch waits for it. */
+  hold?: boolean;
   /** What the user is typing right now. */
   draft: string;
   /** Lines never follow the user into another conversation. */
   conversationKey: string | null;
-  /** Sends the joined lines; resolves true when the message was accepted. */
-  flush: (content: string) => Promise<boolean>;
+  /** How long a pause ends a burst; omitted means LISTEN_IDLE_MS exactly. */
+  pacing?: TalkPacing;
+  /** Sends the batch; resolves true when the message was accepted. */
+  flush: (content: string, entries: TalkEntry[]) => Promise<boolean>;
   /** The user is hesitating; called at most once per stretch of talk. */
   onNudge?: (reason: ListenNudgeReason) => void;
 }) {
-  const [lines, setLines] = useState<string[]>([]);
+  const [entries, setEntries] = useState<TalkEntry[]>([]);
+  const lines = entries
+    .filter((entry) => entry.from === "user")
+    .map((entry) => entry.text);
+  // A fresh pause length for every line, so the wait never feels mechanical.
+  const pause = useRef(LISTEN_IDLE_MS);
+  const pacingRef = useRef(pacing);
+  pacingRef.current = pacing;
   const [lastActivity, setLastActivity] = useState(0);
   // After a refused send, wait for the user to say something again.
   const [held, setHeld] = useState(false);
@@ -137,7 +164,7 @@ export function useListenQueue({
     previousKey.current = conversationKey;
     // A brand-new conversation getting its id keeps the lines.
     if (previous === null || previous === conversationKey) return;
-    setLines([]);
+    setEntries([]);
     setHeld(false);
     newStretch();
   }, [conversationKey, newStretch]);
@@ -169,7 +196,10 @@ export function useListenQueue({
     (line: string) => {
       const text = line.trim();
       if (!text) return;
-      setLines((value) => [...value, text]);
+      setEntries((value) => [...value, { from: "user", text }]);
+      pause.current = pacingRef.current
+        ? idleWaitMs(pacingRef.current)
+        : LISTEN_IDLE_MS;
       setLastActivity(Date.now());
       setHeld(false);
       newStretch();
@@ -177,29 +207,46 @@ export function useListenQueue({
     [newStretch],
   );
 
+  /** Xiie's quick reply lands between the user's lines. */
+  const pushQuick = useCallback((line: string) => {
+    const text = line.trim();
+    if (!text) return;
+    setEntries((value) =>
+      value.some((entry) => entry.from === "user")
+        ? [...value, { from: "xiie", text }]
+        : value,
+    );
+    // A short breath after the quick reply before the real one starts.
+    setLastActivity((value) =>
+      Math.max(value, Date.now() - pause.current + QUICK_BREATH_MS),
+    );
+  }, []);
+
   // Something in the box means the user is still talking: never send then.
   const composing = enabled && Boolean(draft.trim());
+  const hasLines = lines.length > 0;
   useEffect(() => {
-    if (busy || held || composing || !lines.length || flushing.current) return;
-    // Leaving 倾听 sends whatever is still waiting right away.
+    if (busy || held || composing || !hasLines || flushing.current) return;
+    if (enabled && hold) return;
+    // Leaving the mode sends whatever is still waiting right away.
     const wait = enabled
-      ? Math.max(0, lastActivity + LISTEN_IDLE_MS - Date.now())
+      ? Math.max(0, lastActivity + pause.current - Date.now())
       : 0;
     const timer = setTimeout(() => {
-      const batch = lines;
+      const batch = entries;
       flushing.current = true;
       // The batch shows as the sent message from here on; lines said while
       // it is in flight queue up behind it. A refused send puts it back.
-      setLines((value) => value.slice(batch.length));
+      setEntries((value) => value.slice(batch.length));
       const key = keyRef.current;
       const restore = () => {
         // A new conversation started from the queue keeps no stale lines.
         if (key !== null && keyRef.current !== key) return;
-        setLines((value) => [...batch, ...value]);
+        setEntries((value) => [...batch, ...value]);
         setHeld(true);
       };
       void flushRef
-        .current(batch.join("\n"))
+        .current(talkUserText(batch), batch)
         .then((sent) => {
           if (!sent) restore();
         })
@@ -210,8 +257,8 @@ export function useListenQueue({
         });
     }, wait);
     return () => clearTimeout(timer);
-  }, [enabled, busy, held, composing, lines, lastActivity]);
+  }, [enabled, busy, hold, held, composing, hasLines, entries, lastActivity]);
 
   const talking = enabled && Boolean(lines.length || draft.trim());
-  return { lines, push, talking };
+  return { entries, lines, push, pushQuick, talking };
 }

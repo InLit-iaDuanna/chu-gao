@@ -23,6 +23,13 @@ import { stripInteractiveBlocks } from "../lib/chat-interactive-blocks";
 import { TurnXiie, XiieSlot } from "./TurnXiie";
 import type { XiieCue, XiiePose } from "./Xiie";
 import { isListenSilence } from "@/lib/chat-conversation-mode";
+import type { TalkEntry } from "@/lib/chat-talk";
+import {
+  TalkReply,
+  TalkSequence,
+  XiieTyping,
+  type TalkMode,
+} from "./TalkBubbles";
 import {
   ActivityTrail,
   chatUsageBreakdown,
@@ -64,8 +71,12 @@ interface Props {
    * and a listen-mode silence leaves no reply behind.
    */
   compact?: boolean;
-  /** 倾听: lines the user has said that are not sent to the model yet. */
-  listenQueue?: string[];
+  /** 对谈 / 倾听: which one, for the pace replies land at. */
+  talkMode?: TalkMode | null;
+  /** Lines (and quick replies) said but not sent to the model yet. */
+  talkQueue?: TalkEntry[];
+  /** 对谈: Xiie is typing a quick reply right now. */
+  talkTyping?: boolean;
   /** 倾听: Xiie's pose at the foot of the conversation, if any. */
   listenPose?: XiiePose | null;
   /** 倾听: what Xiie says to a user who is hesitating; never stored. */
@@ -250,7 +261,9 @@ export function ConversationTimeline({
   onQuickReply,
   onOpenDeck,
   compact = false,
-  listenQueue = [],
+  talkMode = null,
+  talkQueue = [],
+  talkTyping = false,
   listenPose = null,
   listenLine = null,
   listenCue = null,
@@ -299,10 +312,14 @@ export function ConversationTimeline({
     streaming,
     status,
     generations,
-    listenQueue.length,
+    talkQueue.length,
+    talkTyping,
     listenPose,
     listenLine,
   ]);
+  const followBottom = () => {
+    if (following.current) scrollToBottom();
+  };
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -319,7 +336,12 @@ export function ConversationTimeline({
           setShowBottom(!following.current);
         }}
       >
-        <div className="mx-auto w-full max-w-[46rem] space-y-9 pb-3">
+        <div
+          className={cn(
+            "mx-auto w-full max-w-[46rem] pb-3",
+            compact ? "space-y-2" : "space-y-9",
+          )}
+        >
           {messages.map((message, index) => {
             const isUser = message.role === "user";
             const nextMessage = messages[index + 1];
@@ -361,13 +383,43 @@ export function ConversationTimeline({
                 <div
                   className={cn(
                     "min-w-0",
-                    isUser
+                    isUser && !(compact && message.chatTalk?.length)
                       ? "studio-message max-w-[90%] px-4 py-2.5 sm:max-w-[75%]"
                       : "w-full",
                   )}
                 >
                   {isUser ? (
-                    <UserContent message={message} />
+                    compact && message.chatTalk?.length ? (
+                      <TalkSequence entries={message.chatTalk} />
+                    ) : (
+                      <UserContent message={message} />
+                    )
+                  ) : compact && talkMode && message.chatTurnId && !generation ? (
+                    <>
+                      <TalkReply
+                        message={message}
+                        prompt={
+                          messages[index - 1]?.role === "user"
+                            ? messages[index - 1].content
+                            : ""
+                        }
+                        mode={talkMode}
+                        active={active}
+                        onGrow={followBottom}
+                      />
+                      <TextRenderReceipt message={message} />
+                      {partial ? (
+                        <p
+                          role="status"
+                          className="mt-2 text-xs leading-5 text-text-muted"
+                        >
+                          {chatReplyErrorMessage(
+                            message.chatError ??
+                              "文字回复未完成，已保留收到的内容",
+                          )}
+                        </p>
+                      ) : null}
+                    </>
                   ) : !generation || Boolean(message.chatTurnId) ? (
                     <>
                       {compact ? null : <ActivityTrail
@@ -485,6 +537,8 @@ export function ConversationTimeline({
                     </>
                   ) : null}
                 </div>
+                {/* A chat keeps bubbles close; only a broken reply keeps its retry. */}
+                {compact && talkMode && !generation && !partial ? null : (
                 <div
                   className={cn(
                     "studio-turn-actions mt-1 flex flex-wrap items-center gap-0.5",
@@ -565,28 +619,29 @@ export function ConversationTimeline({
                     />
                   ) : null}
                 </div>
+                )}
               </article>
             );
           })}
-          {pending ? (
+          {pending && compact && pending.chatTalk?.length ? (
+            <article aria-label="正在发送的消息" className="flex">
+              <TalkSequence entries={pending.chatTalk} />
+            </article>
+          ) : pending ? (
             <article aria-label="正在发送的消息" className="flex justify-end">
               <div className="studio-message min-w-0 max-w-[90%] px-4 py-2.5 sm:max-w-[75%]">
                 <UserContent message={pending} />
               </div>
             </article>
           ) : null}
-          {listenQueue.map((line, index) => (
-            <article
-              key={`listen:${index}:${line}`}
-              aria-label="你的消息（等待一起发送）"
-              className="flex justify-end"
-            >
-              <div className="studio-message min-w-0 max-w-[90%] px-4 py-2.5 opacity-80 sm:max-w-[75%]">
-                <UserContent message={{ content: line }} />
-              </div>
+          {talkQueue.length ? (
+            <article className="flex">
+              <TalkSequence entries={talkQueue} waiting />
             </article>
-          ))}
-          {listenPose ? (
+          ) : null}
+          {talkTyping ? (
+            <XiieTyping cue={listenCue} />
+          ) : listenPose ? (
             <div aria-label="正在听" role="status">
               {listenLine ? (
                 <p className="mb-1 text-base leading-7 text-text-muted">

@@ -32,6 +32,8 @@ export interface ChatTurnInput {
   imageN?: number;
   /** Admin preview: 对谈 / 倾听. Omitted means 详答. */
   conversationMode?: "dialogue" | "listen" | "detail";
+  /** 对谈 / 倾听: the separate lines and quick replies `content` joins. */
+  talk?: Array<{ from: "user" | "xiie"; text: string }>;
   references?: Array<
     | { kind: "upload"; key: string; label?: string }
     | { kind: "generated"; id: string; label?: string }

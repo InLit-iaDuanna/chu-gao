@@ -17,6 +17,8 @@ export interface ConversationMessage {
   chatAttemptNumber?: number;
   chatActivityHistory?: string[];
   chatReferences?: import("@/lib/chat-references-types").ChatReferenceView[];
+  /** 对谈 / 倾听: the lines and quick replies this user message joins. */
+  chatTalk?: import("@/lib/chat-talk").TalkEntry[];
   generationPrompt?: string;
   generationModelId?: string;
   generationSize?: string | null;
