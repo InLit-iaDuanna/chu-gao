@@ -507,14 +507,18 @@ async function resolveConversationMode(
   });
   const texts = recent.map((row) => row.content);
   const silenceStreak = mode === "listen" ? trailingSilenceStreak(texts) : 0;
-  const lastSpoken = texts.find((text) => text.trim() && !isListenSilence(text));
+  const lastSpoken = texts.find(
+    (text) => text.trim() && !isListenSilence(text),
+  );
   return {
     mode,
     instruction: conversationModeInstruction(mode, {
       silenceStreak,
       lineCount: talk?.filter((entry) => entry.from === "user").length,
       quickReplies: talk
-        ? talkQuickReplies(talk).map((text) => text.slice(0, QUICK_REPLY_CHARS * 2))
+        ? talkQuickReplies(talk).map((text) =>
+            text.slice(0, QUICK_REPLY_CHARS * 2),
+          )
         : undefined,
       askedLast: mode === "dialogue" && endsWithQuestion(lastSpoken),
       persona,
@@ -612,10 +616,15 @@ export async function createChatTurn(
     searchTool: searchAsTool,
     talk,
   });
-  const systemPrompt = await getConversationSystemPrompt();
   const instructions = talk
-    ? chatTalkInstructions(systemPrompt)
-    : chatSystemInstructions(systemPrompt, webSearch, false, true, searchAsTool);
+    ? chatTalkInstructions()
+    : chatSystemInstructions(
+        await getConversationSystemPrompt(),
+        webSearch,
+        false,
+        true,
+        searchAsTool,
+      );
   const runtimeTime = chatTimeInstruction();
   const effort =
     talk && config.efforts.includes(TALK_REASONING_EFFORT)

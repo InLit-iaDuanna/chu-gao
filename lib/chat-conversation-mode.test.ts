@@ -16,6 +16,7 @@ import {
   TALK_PERSONAS,
   trailingSilenceStreak,
 } from "./chat-conversation-mode";
+import { chatTalkInstructions } from "./chat-instructions";
 import { parseInteractiveBlocks } from "@/components/studio/lib/chat-interactive-blocks";
 
 describe("conversation modes", () => {
@@ -89,12 +90,15 @@ describe("conversation modes", () => {
   });
 
   it("tells the model how not to sound like an AI", () => {
+    // The shared style rules live once in the cached talk contract.
+    const contract = chatTalkInstructions();
+    expect(contract).toContain("作为 AI");
+    expect(contract).toContain("这是个好问题");
+    expect(contract).toContain("首先／其次／最后");
     for (const mode of ["dialogue", "listen"] as const) {
       const block = conversationModeInstruction(mode);
-      expect(block).toContain("作为 AI");
-      expect(block).toContain("这是个好问题");
-      expect(block).toContain("首先／其次／最后");
-      expect(block).toContain("像真人发微信");
+      expect(block).not.toContain("作为 AI");
+      expect(block).toContain("不要原样说出");
     }
   });
 
@@ -153,7 +157,9 @@ describe("talk personas", () => {
     expect(lazy).toContain("明天再说也不迟");
     expect(lazy).toContain(LISTEN_SILENCE_MARKER);
     // 详答 has no mode block at all, whatever persona is picked.
-    expect(conversationModeInstruction("detail", { persona: "sharp" })).toBe("");
+    expect(conversationModeInstruction("detail", { persona: "sharp" })).toBe(
+      "",
+    );
   });
 
   it("still speaks as the gentle Xiie when no persona is picked", () => {

@@ -106,6 +106,58 @@ export const CHAT_IMAGE_ANTHROPIC_TOOL = {
   input_schema: imageToolParameters,
 } as const;
 
+/**
+ * 对谈 / 倾听: a spoken chat only ever needs "draw this" or "change that
+ * one", so the talk variant keeps prompt and source_images with short
+ * descriptions; size, quality, format, background and count follow the
+ * user's image settings. About a fifth of the full definition.
+ */
+const TALK_IMAGE_TOOL_DESCRIPTION =
+  "提交一个生图任务（不是图片本身），图片稍后自动显示。只在用户明确要画图、改图时调用，每轮一次。";
+
+const talkImageToolParameters = {
+  type: "object",
+  properties: {
+    prompt: {
+      type: "string",
+      description:
+        "独立完整的画面描述：主体、场景、构图、风格、光线、色彩、画面文字；改图时写清保留和改动。",
+    },
+    source_images: {
+      type: "array",
+      maxItems: 4,
+      items: { type: "string" },
+      description:
+        "要沿用的之前生成的图：图片 ID、latest 或 latest:N；否则省略。",
+    },
+  },
+  required: ["prompt"],
+  additionalProperties: false,
+} as const;
+
+export const TALK_IMAGE_TOOL = {
+  type: "function",
+  function: {
+    name: CHAT_IMAGE_TOOL_NAME,
+    description: TALK_IMAGE_TOOL_DESCRIPTION,
+    parameters: talkImageToolParameters,
+  },
+} as const;
+
+export const TALK_IMAGE_RESPONSES_TOOL = {
+  type: "function",
+  strict: false,
+  name: CHAT_IMAGE_TOOL_NAME,
+  description: TALK_IMAGE_TOOL_DESCRIPTION,
+  parameters: talkImageToolParameters,
+} as const;
+
+export const TALK_IMAGE_ANTHROPIC_TOOL = {
+  name: CHAT_IMAGE_TOOL_NAME,
+  description: TALK_IMAGE_TOOL_DESCRIPTION,
+  input_schema: talkImageToolParameters,
+} as const;
+
 export type ChatImageToolResult =
   | {
       ok: true;

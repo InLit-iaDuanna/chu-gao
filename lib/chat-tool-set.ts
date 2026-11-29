@@ -11,6 +11,8 @@ import {
   SUGGEST_REPLIES_ANTHROPIC_TOOL,
   SUGGEST_REPLIES_RESPONSES_TOOL,
   SUGGEST_REPLIES_TOOL,
+  TALK_CHECK_CREDITS,
+  TALK_READ_URL,
 } from "@/lib/chat-agent-tools";
 import {
   PLAN_PRESENTATION_ANTHROPIC_TOOL,
@@ -21,6 +23,9 @@ import {
   CHAT_IMAGE_ANTHROPIC_TOOL,
   CHAT_IMAGE_RESPONSES_TOOL,
   CHAT_IMAGE_TOOL,
+  TALK_IMAGE_ANTHROPIC_TOOL,
+  TALK_IMAGE_RESPONSES_TOOL,
+  TALK_IMAGE_TOOL,
 } from "@/lib/chat-image-tool-definition";
 import {
   CHAT_SEARCH_ANTHROPIC_TOOL,
@@ -58,19 +63,20 @@ export function chatRequestTools(
   } = {},
 ): unknown[] {
   if (options.talk) {
+    // Short definitions: a spoken turn resends these on every request.
     if (transport === "anthropic_messages_sse")
       return [
-        CHAT_IMAGE_ANTHROPIC_TOOL,
-        READ_URL_ANTHROPIC_TOOL,
-        CHECK_CREDITS_ANTHROPIC_TOOL,
+        TALK_IMAGE_ANTHROPIC_TOOL,
+        TALK_READ_URL.anthropic,
+        TALK_CHECK_CREDITS.anthropic,
       ];
     if (transport === "responses_sse")
       return [
-        CHAT_IMAGE_RESPONSES_TOOL,
-        READ_URL_RESPONSES_TOOL,
-        CHECK_CREDITS_RESPONSES_TOOL,
+        TALK_IMAGE_RESPONSES_TOOL,
+        TALK_READ_URL.responses,
+        TALK_CHECK_CREDITS.responses,
       ];
-    return [CHAT_IMAGE_TOOL, READ_URL_TOOL, CHECK_CREDITS_TOOL];
+    return [TALK_IMAGE_TOOL, TALK_READ_URL.chat, TALK_CHECK_CREDITS.chat];
   }
   const deck = options.presentationTool !== false;
   if (transport === "anthropic_messages_sse")

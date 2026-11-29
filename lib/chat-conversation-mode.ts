@@ -173,13 +173,12 @@ export function trailingSilenceStreak(
   return streak;
 }
 
-const SHARED_SHORT_RULES = `- 不用标题、列表、表格和加粗，不写开场白和客套总结。
-- 不调用 ask_user 和 suggest_replies；需要问就在句子里直接问一句。
-- 只有用户明确要求画图时才调用 generate_image；用户明确要求写代码、网页或长文时，不再反问，按合理默认直接完整给出，这一条不受长度限制。
-- 说话别像 AI：不说“作为 AI”“作为助手”“我理解你的感受”“这是个好问题”“希望对你有帮助”“总的来说”，也不列“首先／其次／最后”。
-- 不复述对方的话再回答，不堆形容词和排比，不用“呢~”“哦~”这种刻意卖萌。
-- 可以有偏好和小情绪，可以说“我不确定”“没想好”；用词具体、生活化，像真人发微信。
-- 不必每条都正能量、都给建议；标点随意，句号可以省。`;
+/**
+ * The style rules that hold for every talk turn live once in the system
+ * contract (CHAT_TALK_CONTRACT, cached); the per-turn block only carries
+ * what changes from turn to turn.
+ */
+const SHARED_SHORT_RULES = `- 性格里的句子只是语气参考，不要原样说出。`;
 
 export type ConversationModeContext = {
   /** 倾听: silent replies in a row right before this turn. */
@@ -194,7 +193,8 @@ export type ConversationModeContext = {
   persona?: TalkPersona | string;
 };
 
-const quote = (items: string[]) => items.map((item) => `「${item}」`).join("、");
+const quote = (items: string[]) =>
+  items.map((item) => `「${item}」`).join("、");
 
 /** The personality block, straight after the mode's own rules. */
 function personaNotes(options: ConversationModeContext) {
@@ -235,8 +235,7 @@ export function conversationModeInstruction(
 - 少反问：多数时候说完你的看法就停，把话头自然留给对方；只有答案真的会改变你下一句话时才问，而且最多问一个问题。${options.askedLast ? "\n- 你上一条已经问过问题了，这一条不要再以问题结尾。" : ""}${batchNotes(options)}${personaNotes(options)}
 ${SHARED_SHORT_RULES}`;
   if (mode === "listen") {
-    const mustRecap =
-      (options.silenceStreak ?? 0) >= LISTEN_SILENCE_STREAK_MAX;
+    const mustRecap = (options.silenceStreak ?? 0) >= LISTEN_SILENCE_STREAK_MAX;
     return `[本轮对话模式：倾听]
 用户想一直说下去，由你倾听。默认不开口，只在下面几种情况才说话：
 - 用户还在铺陈、话没说完、在描述经过或感受、或者只是在记录想法时，不开口：整条回复只输出 ${LISTEN_SILENCE_MARKER}，不加任何别的字，也不要回“我在听”之类的话。
