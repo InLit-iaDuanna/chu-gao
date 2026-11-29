@@ -213,6 +213,16 @@ function asRecord(value: unknown): JSONRecord | null {
     : null;
 }
 
+/**
+ * The shop leaves total_amount empty (or 0) on an unpaid order. Keep it as 0,
+ * never NaN, so a pending order is read as "not paid yet" instead of failing
+ * an amount check before its status is even looked at.
+ */
+function parseOrderAmount(value: unknown): number {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? amount : 0;
+}
+
 function parseJSON(body: string): JSONRecord {
   try {
     const result: unknown = JSON.parse(body);
@@ -383,7 +393,7 @@ export async function createBrowserCheckout(
   return {
     trade_no: tradeNo,
     pay_url: payURL,
-    amount: Number(orderData.total_amount || 0),
+    amount: parseOrderAmount(orderData.total_amount),
     channel_id: channelId,
   };
 }
@@ -453,7 +463,7 @@ export async function queryBrowserOrder(
   return {
     trade_no: actualTradeNo,
     status: Number(data.status || 0),
-    amount: Number(data.total_amount || 0),
+    amount: parseOrderAmount(data.total_amount),
     goods_key: String(goods.goods_key || "").trim(),
     cards,
   };

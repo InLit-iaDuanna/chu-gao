@@ -35,6 +35,12 @@ import {
   type StorefrontRechargeConfig,
   type StorefrontRechargeOrder,
 } from "./storefront-recharge-api";
+import {
+  addTrackedOrder,
+  parseTrackedOrderIds,
+  removeTrackedOrder,
+  TRACKED_ORDERS_KEY,
+} from "./storefront-tracked-orders";
 
 const ORDER_KEY = "chugao.storefront.order";
 const CHECKOUT_KEY = "chugao.storefront.checkout";
@@ -101,6 +107,10 @@ function writeStorage(key: string, value: string | null) {
   } catch {
     // Payment and redemption still work when browser storage is unavailable.
   }
+}
+
+function readTrackedOrders(): string[] {
+  return parseTrackedOrderIds(readStorage(TRACKED_ORDERS_KEY));
 }
 
 function readPendingCheckout(orderId: string): PendingCheckout | null {
@@ -202,17 +212,44 @@ export function StorefrontRechargeView() {
   const refreshedOrder = useRef<string | null>(null);
   const paymentPopup = useRef<Window | null>(null);
   const resultPopup = useRef<Window | null>(null);
+  const trackedOrders = useRef<string[]>([]);
 
-  const updateOrder = useCallback((value: StorefrontRechargeOrder) => {
-    const next = withExpiry(value);
-    orderRef.current = next;
-    setOrder(next);
-    if (terminal(next.status) || next.payment_trade_no) {
-      pendingCheckout.current = null;
-      writeStorage(CHECKOUT_KEY, null);
-    }
-    return next;
+  const saveTrackedOrders = useCallback((ids: string[]) => {
+    trackedOrders.current = ids;
+    writeStorage(TRACKED_ORDERS_KEY, ids.length ? JSON.stringify(ids) : null);
   }, []);
+
+  const trackOrder = useCallback(
+    (value: StorefrontRechargeOrder | null) => {
+      if (!value || !recoverable(value)) return;
+      saveTrackedOrders(addTrackedOrder(trackedOrders.current, value.order_id));
+    },
+    [saveTrackedOrders],
+  );
+
+  const untrackOrder = useCallback(
+    (orderId: string) => {
+      if (!trackedOrders.current.includes(orderId)) return;
+      saveTrackedOrders(removeTrackedOrder(trackedOrders.current, orderId));
+    },
+    [saveTrackedOrders],
+  );
+
+  const updateOrder = useCallback(
+    (value: StorefrontRechargeOrder) => {
+      const next = withExpiry(value);
+      orderRef.current = next;
+      setOrder(next);
+      if (recoverable(next)) trackOrder(next);
+      else if (terminal(next.status)) untrackOrder(next.order_id);
+      if (terminal(next.status) || next.payment_trade_no) {
+        pendingCheckout.current = null;
+        writeStorage(CHECKOUT_KEY, null);
+      }
+      return next;
+    },
+    [trackOrder, untrackOrder],
+  );
 
   const reportError = useCallback((caught: unknown, fallback: string) => {
     if (!mounted.current) return;
@@ -276,6 +313,7 @@ export function StorefrontRechargeView() {
 
   useEffect(() => {
     let cancelled = false;
+    trackedOrders.current = readTrackedOrders();
     void (async () => {
       const savedId = readStorage(ORDER_KEY);
       try {
@@ -307,6 +345,49 @@ export function StorefrontRechargeView() {
       cancelled = true;
     };
   }, [reportError, updateOrder]);
+
+  // An expired-but-bound order can still be paid. The saved order key only
+  // holds one id, so the orders kept in the tracked list are checked once per
+  // visit and forgotten only after they are done or can no longer recover.
+  useEffect(() => {
+    let cancelled = false;
+    trackedOrders.current = readTrackedOrders();
+    const currentId = readStorage(ORDER_KEY);
+    const ids = trackedOrders.current.filter((id) => id !== currentId);
+    void (async () => {
+      for (const id of ids) {
+        if (cancelled) return;
+        try {
+          const latest = withExpiry(await getOrder(id));
+          if (cancelled) return;
+          const tradeNo = latest.payment_trade_no;
+          if (!recoverable(latest) || !tradeNo) {
+            untrackOrder(id);
+            continue;
+          }
+          const context = await getBrowserContext(id);
+          if (cancelled) return;
+          const detail = await queryBrowserOrder(context, tradeNo);
+          if (cancelled || detail.status !== 1 || detail.cards.length === 0)
+            continue;
+          const settled = await verifyBrowserOrder(id, detail);
+          if (cancelled) return;
+          if (settled.status === "COMPLETED") {
+            untrackOrder(id);
+            setMessage("已核对到一笔超时订单的支付，积分已到账。");
+            await refreshAccount();
+          }
+        } catch (caught) {
+          if (isStorefrontApiError(caught) && caught.status === 404)
+            untrackOrder(id);
+          // Anything else may be temporary: check the order again next visit.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshAccount, untrackOrder]);
 
   useEffect(() => {
     if (
@@ -562,6 +643,9 @@ export function StorefrontRechargeView() {
         return;
       }
       if (!current || terminal(withExpiry(current).status)) {
+        // The new order takes over the saved order key; keep checking an
+        // expired-but-bound one so a late payment is still credited.
+        trackOrder(current);
         const prepared = await prepareBrowserOrder(requestedCredits);
         if (!mounted.current) return;
         current = updateOrder(prepared.order);
@@ -667,6 +751,7 @@ export function StorefrontRechargeView() {
       redeemInFlight.current
     )
       return;
+    trackOrder(orderRef.current);
     orderRef.current = null;
     checkoutRef.current = null;
     pendingCheckout.current = null;

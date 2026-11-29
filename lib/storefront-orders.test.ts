@@ -1,12 +1,7 @@
-import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 
-/**
- * Minimal in-memory stand-in for the Prisma calls the storefront order flow
- * makes. A failed transaction restores the previous rows, like a rollback.
- */
 const state = vi.hoisted(() => ({
   orders: [] as Record<string, unknown>[],
   codes: [] as Record<string, unknown>[],
@@ -16,116 +11,16 @@ const state = vi.hoisted(() => ({
   nextId: 1,
 }));
 
-vi.mock("@/lib/db", () => {
-  const time = (value: unknown) =>
-    value instanceof Date ? value.getTime() : Number(value);
-  const matches = (row: Row, where: Row): boolean =>
-    Object.entries(where).every(([key, cond]) => {
-      if (key === "OR")
-        return (cond as Row[]).some((branch) => matches(row, branch));
-      const value = row[key];
-      if (cond === null) return value === null || value === undefined;
-      if (
-        typeof cond === "object" &&
-        !(cond instanceof Date) &&
-        !Prisma.Decimal.isDecimal(cond)
-      ) {
-        const ops = cond as Row;
-        if ("in" in ops && !(ops.in as unknown[]).includes(value)) return false;
-        if ("not" in ops && ops.not === null && value == null) return false;
-        if (value == null && ("gt" in ops || "gte" in ops || "lte" in ops))
-          return false;
-        if ("gt" in ops && !(time(value) > time(ops.gt))) return false;
-        if ("gte" in ops && !(time(value) >= time(ops.gte))) return false;
-        if ("lte" in ops && !(time(value) <= time(ops.lte))) return false;
-        return true;
-      }
-      if (cond instanceof Date) return time(value) === cond.getTime();
-      return String(value) === String(cond);
-    });
-  const apply = (row: Row, data: Row) => {
-    for (const [key, value] of Object.entries(data)) {
-      const increment =
-        value && typeof value === "object" && "increment" in value
-          ? Number((value as Row).increment)
-          : null;
-      row[key] = increment === null ? value : Number(row[key]) + increment;
-    }
-    return row;
-  };
-  const table = (rows: () => Row[], defaults: () => Row = () => ({})) => ({
-    findFirst: async ({ where }: { where: Row }) =>
-      rows().find((row) => matches(row, where)) ?? null,
-    findUnique: async ({ where }: { where: Row }) =>
-      rows().find((row) => matches(row, where)) ?? null,
-    findUniqueOrThrow: async ({ where }: { where: Row }) => {
-      const row = rows().find((item) => matches(item, where));
-      if (!row) throw new Error("not found");
-      return row;
-    },
-    count: async ({ where }: { where: Row }) =>
-      rows().filter((row) => matches(row, where)).length,
-    update: async ({ where, data }: { where: Row; data: Row }) => {
-      const row = rows().find((item) => matches(item, where));
-      if (!row) throw new Error("not found");
-      return apply(row, data);
-    },
-    updateMany: async ({ where, data }: { where: Row; data: Row }) => {
-      const hits = rows().filter((row) => matches(row, where));
-      hits.forEach((row) => apply(row, data));
-      return { count: hits.length };
-    },
-    create: async ({ data }: { data: Row }) => {
-      const row = { id: `row-${state.nextId++}`, ...defaults(), ...data };
-      rows().push(row);
-      return row;
-    },
-  });
-  const client = {
-    $queryRaw: async () => [],
-    storefrontOrder: table(
-      () => state.orders,
-      () => ({
-        status: "PENDING",
-        payUrl: null,
-        externalTradeNo: null,
-        redemptionCodeId: null,
-        paidAt: null,
-        completedAt: null,
-        lastErrorCode: null,
-        createdAt: new Date(),
-      }),
-    ),
-    creditRedemptionCode: table(() => state.codes),
-    creditRedemption: table(() => state.redemptions),
-    user: table(() => state.users),
-    usageLog: table(() => state.logs),
-  };
-  const tables = ["orders", "codes", "redemptions", "users", "logs"] as const;
-  return {
-    db: {
-      ...client,
-      $transaction: async (operation: (tx: typeof client) => unknown) => {
-        const snapshot = tables.map((name) =>
-          state[name].map((row) => ({ ...row })),
-        );
-        try {
-          return await operation(client);
-        } catch (error) {
-          tables.forEach((name, index) => {
-            state[name] = snapshot[index];
-          });
-          throw error;
-        }
-      },
-    },
-  };
+vi.mock("@/lib/db", async () => {
+  const { storefrontTestDb } = await import("@/lib/storefront-test-support");
+  return { db: storefrontTestDb(state) };
 });
 
 import {
   bindStorefrontBrowserOrder,
   createStorefrontOrderForUser,
   readStorefrontQueryPassword,
+  reconcileStorefrontBrowserOrder,
   verifyStorefrontBrowserOrder,
 } from "@/lib/storefront-orders";
 import {
@@ -309,6 +204,101 @@ describe("payment that lands after the order expired", () => {
     ).rejects.toMatchObject({ code: "USER_INACTIVE" });
     expect(balance()).toBe(5);
     expect(state.codes[0].usedCount).toBe(0);
+  });
+});
+
+describe("an unpaid order with no amount", () => {
+  const unpaid = (tradeNo: string) => ({
+    tradeNo,
+    status: 0,
+    amount: 0,
+    goodsKey: "goods100",
+    cards: [] as string[],
+  });
+
+  it("stays pending instead of failing the check", async () => {
+    const order = addOrder({
+      externalTradeNo: "T4001",
+      expiresAt: new Date(Date.now() - MINUTE),
+    });
+    addCard();
+
+    const result = await verifyStorefrontBrowserOrder(
+      String(order.id),
+      USER,
+      unpaid("T4001"),
+    );
+    expect(result.order.status).toBe("EXPIRED");
+    expect(result.balance).toBeNull();
+    expect(balance()).toBe(5);
+    expect(state.codes[0].usedCount).toBe(0);
+  });
+
+  it("treats a non-numeric amount as missing while unpaid", async () => {
+    const order = addOrder({
+      externalTradeNo: "T4002",
+      expiresAt: new Date(Date.now() - MINUTE),
+    });
+
+    const result = await verifyStorefrontBrowserOrder(String(order.id), USER, {
+      ...unpaid("T4002"),
+      amount: Number.NaN,
+    });
+    expect(result.order.status).toBe("EXPIRED");
+    expect(result.balance).toBeNull();
+  });
+
+  it("still verifies the product of an unpaid order", async () => {
+    const order = addOrder({ externalTradeNo: "T4003" });
+
+    await expect(
+      verifyStorefrontBrowserOrder(String(order.id), USER, {
+        ...unpaid("T4003"),
+        goodsKey: "goods200",
+      }),
+    ).rejects.toMatchObject({ code: "STOREFRONT_PRODUCT_MISMATCH" });
+  });
+
+  it("still rejects a positive amount that does not match", async () => {
+    const order = addOrder({ externalTradeNo: "T4004" });
+
+    await expect(
+      verifyStorefrontBrowserOrder(String(order.id), USER, {
+        ...unpaid("T4004"),
+        amount: 2,
+      }),
+    ).rejects.toMatchObject({ code: "STOREFRONT_AMOUNT_MISMATCH" });
+  });
+
+  it("requires the exact amount once the shop reports payment", async () => {
+    const order = addOrder({ externalTradeNo: "T4005" });
+    addCard();
+
+    await expect(
+      verifyStorefrontBrowserOrder(String(order.id), USER, {
+        ...paid("T4005"),
+        amount: 0,
+      }),
+    ).rejects.toMatchObject({ code: "STOREFRONT_AMOUNT_MISMATCH" });
+    expect(balance()).toBe(5);
+    expect(state.codes[0].usedCount).toBe(0);
+  });
+
+  it("lets reconciliation keep an unpaid order pending", async () => {
+    const order = addOrder({
+      externalTradeNo: "T4006",
+      status: "EXPIRED",
+      expiresAt: new Date(Date.now() - MINUTE),
+    });
+
+    const result = await reconcileStorefrontBrowserOrder(
+      String(order.id),
+      USER,
+      unpaid("T4006"),
+    );
+    expect(result.order.status).toBe("EXPIRED");
+    expect(result.balance).toBeNull();
+    expect(balance()).toBe(5);
   });
 });
 

@@ -356,7 +356,14 @@ function assertExternalOrderMatches(
     );
   }
   assertProduct(order.credits, Number(order.amount));
-  assertAmount(detail.amount, Number(order.amount));
+  // The shop reports no total_amount (or 0) while an order is unpaid. Such an
+  // order is still unambiguously tied to this one by trade_no and goods_key,
+  // so it goes on to the "not paid yet" branch instead of a false mismatch.
+  // A paid order must always carry the exact amount.
+  const amountMissing = !Number.isFinite(detail.amount) || detail.amount === 0;
+  if (detail.status === 1 || !amountMissing) {
+    assertAmount(detail.amount, Number(order.amount));
+  }
 }
 
 function paymentUrl(raw: string, tradeNo: string): string {

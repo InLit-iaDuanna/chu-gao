@@ -15,6 +15,7 @@ import {
 } from "@/lib/storefront-payment";
 
 const RECONCILIATION_BATCH_SIZE = 20;
+const RECONCILIATION_CONCURRENCY = 4;
 const PROVIDER_TIMEOUT_MS = 15_000;
 
 class StorefrontProviderError extends Error {
@@ -117,6 +118,63 @@ async function queryStorefrontOrder(
   return parseOrderDetail(parseProviderResponse(body), order.externalTradeNo);
 }
 
+type StorefrontInspection = "completed" | "pending" | "error";
+
+/**
+ * An unpaid order keeps its `updatedAt`, so ordering by it would select the
+ * same oldest batch on every run and newer payments would never be inspected.
+ * Touching the row after each check rotates it to the back of the queue.
+ * `updatedAt` is also `@updatedAt` in the schema; it is written explicitly so
+ * the rotation is clear and does not depend on another field changing.
+ */
+async function postponeStorefrontOrder(orderId: string) {
+  try {
+    await db.storefrontOrder.update({
+      where: { id: orderId },
+      data: { updatedAt: new Date() },
+    });
+  } catch (error) {
+    logger.warn(
+      {
+        orderId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      "Storefront order rotation failed",
+    );
+  }
+}
+
+async function inspectStorefrontOrder(
+  order: StorefrontOrder,
+  baseUrl: string,
+): Promise<StorefrontInspection> {
+  try {
+    const detail = await queryStorefrontOrder(order, baseUrl);
+    if (detail.status !== 1 || detail.cards.length === 0) {
+      await postponeStorefrontOrder(order.id);
+      return "pending";
+    }
+    const reconciled = await reconcileStorefrontBrowserOrder(
+      order.id,
+      order.userId,
+      detail,
+    );
+    if (reconciled.order.status === "COMPLETED") return "completed";
+    await postponeStorefrontOrder(order.id);
+    return "pending";
+  } catch (error) {
+    await postponeStorefrontOrder(order.id);
+    logger.warn(
+      {
+        orderId: order.id,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      "Storefront order reconciliation failed",
+    );
+    return "error";
+  }
+}
+
 export interface StorefrontReconciliationResult {
   enabled: boolean;
   inspected: number;
@@ -150,30 +208,20 @@ export async function reconcileStorefrontOrders(): Promise<StorefrontReconciliat
   });
 
   const result = { ...empty };
-  for (const order of orders) {
-    result.inspected += 1;
-    try {
-      const detail = await queryStorefrontOrder(order, runtime.baseUrl);
-      if (detail.status !== 1 || detail.cards.length === 0) {
-        result.pending += 1;
-        continue;
-      }
-      const completed = await reconcileStorefrontBrowserOrder(
-        order.id,
-        order.userId,
-        detail,
-      );
-      if (completed.order.status === "COMPLETED") result.completed += 1;
-      else result.pending += 1;
-    } catch (error) {
-      result.errors += 1;
-      logger.warn(
-        {
-          orderId: order.id,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        "Storefront order reconciliation failed",
-      );
+  for (
+    let index = 0;
+    index < orders.length;
+    index += RECONCILIATION_CONCURRENCY
+  ) {
+    const batch = orders.slice(index, index + RECONCILIATION_CONCURRENCY);
+    const outcomes = await Promise.all(
+      batch.map((order) => inspectStorefrontOrder(order, runtime.baseUrl)),
+    );
+    for (const outcome of outcomes) {
+      result.inspected += 1;
+      if (outcome === "completed") result.completed += 1;
+      else if (outcome === "pending") result.pending += 1;
+      else result.errors += 1;
     }
   }
 
