@@ -76,7 +76,11 @@ export function isImage2ModelId(modelId?: string | null): boolean {
 }
 
 export function supportsProviderChannels(modelId?: string | null): boolean {
-  return isImage2ModelId(modelId) || modelId === "nano-banana-2-512";
+  return (
+    isImage2ModelId(modelId) ||
+    modelId === "nano-banana-2-512" ||
+    modelId === "nano-banana-pro"
+  );
 }
 
 export function normalizeProviderChannelBaseUrl(

@@ -80,6 +80,21 @@ export const MODELS: Record<string, ModelDefinition> = {
   },
 };
 
+// Nano Banana Pro：网关上的 Gemini 3 Pro Image，参数与 Nano Banana 2 相同。
+MODELS["nano-banana-pro"] = {
+  ...MODELS["nano-banana-2-512"],
+  id: "nano-banana-pro",
+  selectorId: "nano-banana-pro",
+  upstreamModel: "gemini-3-pro-image",
+  displayName: "Nano Banana Pro",
+  capabilities: {
+    ...MODELS["nano-banana-2-512"].capabilities,
+    maxReferenceImages: 14,
+  },
+  costTable: { "1K": 9, "2K": 11, "4K": 17 },
+  tagline: "细节与文字更强，适合复杂构图和高清成品。",
+};
+
 for (const [id, displayName] of [
   ["gpt-image-2.5-flare", "Image 2.5 Flare"],
   ["gpt-image-2.5-sunburst", "Image 2.5 Sunburst"],

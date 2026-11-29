@@ -19,6 +19,7 @@ const MODEL_ROUTE_PRIORITY: Record<string, number> = {
   "gpt-image-2.5-flare": 4,
   "gpt-image-2": 5,
   "nano-banana-2-512": 6,
+  "nano-banana-pro": 7,
 };
 
 export function sortImageModels(models: ModelInfo[]): ModelInfo[] {
