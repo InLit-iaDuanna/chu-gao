@@ -258,7 +258,7 @@ export function WorkspaceShell({
     <WorkspaceContext.Provider value={context}>
       <div
         data-native-app={nativeApp ? "true" : undefined}
-        className="studio-workspace flex h-dvh min-h-0 overflow-hidden bg-background text-foreground md:h-screen"
+        className="studio-workspace flex h-[calc(100dvh-var(--announcement-banner-h,0px))] min-h-0 overflow-hidden bg-background text-foreground md:h-[calc(100vh-var(--announcement-banner-h,0px))]"
       >
         {sidebarOpen ? (
           <aside

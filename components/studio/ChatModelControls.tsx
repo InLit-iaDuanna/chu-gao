@@ -127,7 +127,8 @@ export function ChatModelControls({
             aria-label="模型与思考强度"
             className={cn(
               panel,
-              "w-[min(272px,calc(100vw-24px))] max-h-[min(440px,70dvh)] overflow-y-auto",
+              // 按触发器上方实际可用高度收缩（键盘弹出、小屏手机），不被屏幕顶部裁掉。
+              "w-[min(272px,calc(100vw-24px))] max-h-[min(440px,70dvh,var(--radix-dropdown-menu-content-available-height,70dvh))] overflow-y-auto overscroll-contain",
             )}
           >
             <Menu.RadioGroup
@@ -202,7 +203,10 @@ export function ChatModelControls({
                       alignOffset={-6}
                       collisionPadding={12}
                       aria-label="思考强度"
-                      className={cn(panel, "w-[min(232px,calc(100vw-24px))]")}
+                      className={cn(
+                        panel,
+                        "w-[min(232px,calc(100vw-24px))] max-h-[var(--radix-dropdown-menu-content-available-height,60dvh)] overflow-y-auto",
+                      )}
                     >
                       <Menu.RadioGroup
                         value={selectedEffort}

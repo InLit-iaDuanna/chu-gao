@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui";
 
 import { ArrowUpRight, Megaphone, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -37,6 +38,18 @@ function showsBanner(announcement: PublicAnnouncement): boolean {
 function showsPopup(announcement: PublicAnnouncement): boolean {
   return announcement.displayMode !== "banner";
 }
+
+/** 登录、注册、协议和下载页不打扰：公告等进入工作台后再看。 */
+const QUIET_PREFIXES = ["/login", "/register", "/legal", "/download", "/forgot", "/reset"];
+
+function isQuietPath(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return QUIET_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+const BANNER_HEIGHT_VAR = "--announcement-banner-h";
 
 function dismissKey(id: string): string {
   return `chugao.announcement.dismissed.${id}`;
@@ -73,6 +86,8 @@ export function AnnouncementBanner({
   );
   const [hydrated, setHydrated] = useState(false);
   const [popupSuppressed, setPopupSuppressed] = useState(false);
+  const pathname = usePathname();
+  const quiet = isQuietPath(pathname);
 
   useEffect(() => {
     const stored = new Set<string>();
@@ -91,22 +106,32 @@ export function AnnouncementBanner({
 
   const bannerItem = useMemo(
     () =>
-      hydrated
+      hydrated && !quiet
         ? announcements.find(
             (item) => showsBanner(item) && !dismissedIds.has(item.id),
           )
         : undefined,
-    [announcements, dismissedIds, hydrated],
+    [announcements, dismissedIds, hydrated, quiet],
   );
+
+  // 横幅占用的高度告诉工作台，工作台按剩余高度排版，底部输入框和导航不被挤出屏幕。
+  useEffect(() => {
+    const root = document.documentElement;
+    if (bannerItem) root.style.setProperty(BANNER_HEIGHT_VAR, "2.25rem");
+    else root.style.removeProperty(BANNER_HEIGHT_VAR);
+    return () => {
+      root.style.removeProperty(BANNER_HEIGHT_VAR);
+    };
+  }, [bannerItem]);
 
   const popupQueue = useMemo(
     () =>
-      hydrated
+      hydrated && !quiet
         ? announcements.filter(
             (item) => showsPopup(item) && !dismissedIds.has(item.id),
           )
         : [],
-    [announcements, dismissedIds, hydrated],
+    [announcements, dismissedIds, hydrated, quiet],
   );
 
   const popupItem = popupSuppressed ? undefined : popupQueue[0];
@@ -175,8 +200,11 @@ export function AnnouncementBanner({
             if (!open) dismiss(popupItem.id);
           }}
         >
-          <DialogContent hideClose className="max-w-[520px] p-0">
-            <DialogHeader className="pb-2 pr-12">
+          <DialogContent
+            hideClose
+            className="flex max-h-[min(640px,calc(100dvh-32px))] max-w-[520px] flex-col p-0"
+          >
+            <DialogHeader className="min-h-0 flex-1 overflow-y-auto pb-2 pr-12">
               <div className="mb-2 flex items-center gap-2">
                 <span
                   className={cn(
@@ -195,12 +223,22 @@ export function AnnouncementBanner({
                 {popupItem.body}
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter className="justify-between">
-              <div className="flex items-center gap-1.5 text-xs text-text-faint">
-                <Megaphone size={12} aria-hidden />
-                Chūgǎo Studio
-              </div>
-              <div className="flex items-center gap-2">
+            <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2">
+              {popupQueue.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setPopupSuppressed(true)}
+                  className="h-8 rounded-md px-1 text-xs text-text-faint underline-offset-2 hover:text-text-muted hover:underline"
+                >
+                  稍后阅读剩余 {popupQueue.length - 1} 条
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5 text-xs text-text-faint">
+                  <Megaphone size={12} aria-hidden />
+                  Chūgǎo Studio
+                </div>
+              )}
+              <div className="ml-auto flex items-center gap-2">
                 {popupItem.linkUrl ? (
                   <Button asChild variant="ghost" size="sm">
                     <a
@@ -238,23 +276,13 @@ export function AnnouncementBanner({
         </Dialog>
       ) : null}
 
-      {popupQueue.length > 1 && popupItem ? (
-        <Button
-          variant="ghost"
-          type="button"
-          onClick={() => setPopupSuppressed(true)}
-          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-40 text-[11px] text-text-faint underline-offset-2 hover:text-text-muted hover:underline md:bottom-4 md:right-4"
-        >
-          稍后阅读剩余 {popupQueue.length - 1} 条
-        </Button>
-      ) : null}
-
       {reopenable ? (
         <Button
           variant="ghost"
           type="button"
           onClick={() => setPopupSuppressed(false)}
-          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-40 flex h-9 items-center gap-2 rounded-md border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-[var(--shadow-md)] transition-colors hover:bg-surface-2 md:bottom-4 md:right-4"
+          // 手机上不显示悬浮入口：它会压在输入框和模型选择上；剩余公告下次打开时再弹。
+          className="fixed bottom-4 right-4 z-40 hidden h-9 items-center gap-2 rounded-md border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-[var(--shadow-md)] transition-colors hover:bg-surface-2 md:flex"
         >
           <Megaphone size={13} className="text-text-muted" aria-hidden />
           公告
