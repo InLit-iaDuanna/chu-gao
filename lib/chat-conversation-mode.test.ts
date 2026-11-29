@@ -122,7 +122,7 @@ describe("talk personas", () => {
       expect(item.summary.trim()).not.toBe("");
       // Each personality says how to talk, gives a line to borrow, and what
       // not to do.
-      expect(item.prompt).toContain("口头禅");
+      expect(item.prompt).toContain("不要原样说出");
       expect(item.prompt).toContain("禁忌");
     }
     expect(DEFAULT_TALK_PERSONA).toBe("gentle");

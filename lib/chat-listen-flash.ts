@@ -24,6 +24,11 @@ const FLASH_TIMEOUT_MS = 6_000;
 /** Primary quick voice: Gemini 4 Hydrogen; DeepSeek Flash is the fallback. */
 export const LISTEN_PRIMARY_MODEL = GEMINI_HYDROGEN_MODEL_ID;
 const PRIMARY_TIMEOUT_MS = 8_000;
+/**
+ * A blurt is only useful within a second or two. Hydrogen measured 4–8 s, so
+ * DeepSeek starts racing it after this long and the first usable answer wins.
+ */
+export const QUICK_HEDGE_MS = 1_200;
 /** Hydrogen spends some of max_tokens on hidden reasoning. */
 const PRIMARY_TOKEN_HEADROOM = 200;
 
@@ -69,42 +74,88 @@ type QuickOptions = {
 };
 
 /**
- * One short answer for the quick layer. Tries Gemini 4 Hydrogen first; when
- * it is not configured, errors, times out or answers empty, falls back to
- * DeepSeek Flash. Null when neither has a key. DeepSeek errors throw, so
- * callers can fall back further.
+ * One short answer for the quick layer. Gemini 4 Hydrogen goes first; if it
+ * has not answered within QUICK_HEDGE_MS (or fails, or answers empty),
+ * DeepSeek Flash races it and the first non-empty answer wins. Null when
+ * neither has a key. Throws only when every started call failed.
  */
 export async function callListenFlash(
   messages: FlashMessage[],
   options: QuickOptions,
+  hedgeMs = QUICK_HEDGE_MS,
 ): Promise<string | null> {
-  const gemini = await getGeminiConfig(LISTEN_PRIMARY_MODEL).catch(() => null);
-  if (gemini?.enabled && gemini.apiKey) {
-    try {
-      const text = await postChat({
-        apiKey: gemini.apiKey,
-        endpoint: flashEndpoint(gemini.baseUrl),
-        body: primaryRequestBody(messages, options.maxTokens),
-        modelId: LISTEN_PRIMARY_MODEL,
-        providerName: "Gemini",
-        timeoutMs: PRIMARY_TIMEOUT_MS,
-        options,
-      });
-      if (text) return text;
-    } catch {
-      // fall through to DeepSeek
-    }
-  }
-  const config = await getDeepSeekConfig();
-  if (!config.apiKey) return null;
-  return postChat({
-    apiKey: config.apiKey,
-    endpoint: flashEndpoint(config.baseUrl),
-    body: flashRequestBody(messages, options.maxTokens),
-    modelId: LISTEN_FLASH_MODEL,
-    providerName: "DeepSeek",
-    timeoutMs: options.timeoutMs ?? FLASH_TIMEOUT_MS,
-    options,
+  const [gemini, deepseek] = await Promise.all([
+    getGeminiConfig(LISTEN_PRIMARY_MODEL).catch(() => null),
+    getDeepSeekConfig(),
+  ]);
+  const primary =
+    gemini?.enabled && gemini.apiKey
+      ? () =>
+          postChat({
+            apiKey: gemini.apiKey!,
+            endpoint: flashEndpoint(gemini.baseUrl),
+            body: primaryRequestBody(messages, options.maxTokens),
+            modelId: LISTEN_PRIMARY_MODEL,
+            providerName: "Gemini",
+            timeoutMs: PRIMARY_TIMEOUT_MS,
+            options,
+          })
+      : null;
+  const fallback = deepseek.apiKey
+    ? () =>
+        postChat({
+          apiKey: deepseek.apiKey!,
+          endpoint: flashEndpoint(deepseek.baseUrl),
+          body: flashRequestBody(messages, options.maxTokens),
+          modelId: LISTEN_FLASH_MODEL,
+          providerName: "DeepSeek",
+          timeoutMs: options.timeoutMs ?? FLASH_TIMEOUT_MS,
+          options,
+        })
+      : null;
+  if (!primary && !fallback) return null;
+  if (!primary) return fallback!();
+  if (!fallback) return primary();
+  return new Promise<string>((resolve, reject) => {
+    let settled = false;
+    let pending = 0;
+    let lastError: unknown = null;
+    let hedgeStarted = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (text: string) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(text);
+    };
+    const run = (call: () => Promise<string>) => {
+      pending += 1;
+      call()
+        .then((text) => {
+          if (text) return finish(text);
+          if (!hedgeStarted) startHedge();
+        })
+        .catch((error: unknown) => {
+          lastError = error;
+          if (!hedgeStarted) startHedge();
+        })
+        .finally(() => {
+          pending -= 1;
+          if (!settled && pending === 0 && hedgeStarted) {
+            settled = true;
+            if (lastError) reject(lastError);
+            else resolve("");
+          }
+        });
+    };
+    const startHedge = () => {
+      if (hedgeStarted || settled) return;
+      hedgeStarted = true;
+      if (timer) clearTimeout(timer);
+      run(fallback);
+    };
+    run(primary);
+    timer = setTimeout(startHedge, hedgeMs);
   });
 }
 
