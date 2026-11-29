@@ -114,7 +114,7 @@ export async function getChatCatalog() {
     });
   }
   if (gemini.enabled && gemini.apiKey) {
-    // 价格是 Opus 5.5 (Kiro) 价格卡的倍数：Hydrogen 1×、Neon 2×、Argon/Carbon 4×。
+    // 价格是 Opus 5.5 (Kiro) 价格卡的倍数：Hydrogen 0.8×、Neon 1.6×、Argon/Carbon 4×。
     for (const [id, displayName] of [
       [GEMINI_HYDROGEN_MODEL_ID, "Gemini 4 Hydrogen"],
       [GEMINI_NEON_MODEL_ID, "Gemini 4 Neon"],
