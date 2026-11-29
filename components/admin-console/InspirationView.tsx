@@ -603,7 +603,7 @@ export function InspirationView() {
           if (!open && !savingDaily) setEditingDaily(null);
         }}
       >
-        <DialogContent className="max-h-[calc(100vh-32px)] max-w-[720px] overflow-y-auto">
+        <DialogContent className="max-h-[calc(100dvh-32px)] max-w-[720px] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>编辑每日命题</DialogTitle>
             <DialogDescription>

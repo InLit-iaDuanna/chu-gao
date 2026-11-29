@@ -89,7 +89,8 @@ export function Segmented<T extends string>({
             title={option.ariaLabel}
             tabIndex={index === rovingIndex ? 0 : -1}
             className={cn(
-              "smooth-surface ui-segment relative h-7 rounded-md px-2.5 text-xs text-text-muted transition-colors duration-[var(--duration-fast)]",
+              // h-7 is below the 32px touch minimum; phones get 36px.
+              "smooth-surface ui-segment relative h-7 max-sm:h-9 rounded-md px-2.5 text-xs text-text-muted transition-colors duration-[var(--duration-fast)]",
               active && "bg-surface text-foreground shadow-[var(--shadow-xs)]",
               !active && "hover:text-foreground",
             )}

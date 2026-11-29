@@ -19,7 +19,7 @@ export default async function AdminLayout({
 
   if (sessionResult.status === "unavailable") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
+      <div className="flex min-h-dvh items-center justify-center bg-background p-6 text-foreground">
         <div className="w-full max-w-sm">
           <p className="text-xs text-text-faint">管理端</p>
           <h1 className="mt-2 text-xl font-semibold leading-7 tracking-normal">

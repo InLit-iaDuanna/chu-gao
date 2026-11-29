@@ -164,7 +164,7 @@ export function AccountSecuritySection({
                   type="password"
                   controlSize="lg"
                   autoComplete="current-password"
-                  className="h-11 text-sm"
+                  className="h-11 text-base sm:text-sm"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="输入登录密码"
@@ -180,7 +180,7 @@ export function AccountSecuritySection({
                 <Input
                   id="delete-account-confirm"
                   controlSize="lg"
-                  className="h-11 text-sm"
+                  className="h-11 text-base sm:text-sm"
                   value={confirmText}
                   onChange={(event) => setConfirmText(event.target.value)}
                   placeholder="注销"

@@ -104,12 +104,31 @@ describe("pacing", () => {
     }
   });
 
-  it("shows a quick reply 5–10 s after the line, typing only when it is long enough", () => {
+  it("types twenty characters in seconds, not tens of seconds", () => {
+    const pacing = TALK_PACING.dialogue;
+    for (const value of [0.01, 0.5, 0.99]) {
+      const [first] = bubbleSchedule(
+        ["三个会连着开确实会把人掏空啊"],
+        pacing,
+        10,
+        fixed(value),
+      );
+      expect(first).toBeLessThanOrEqual(pacing.firstMaxMs);
+      expect(first).toBeLessThanOrEqual(5_000);
+    }
+    expect(pacing.perCharMs).toBeLessThanOrEqual(300);
+    expect(pacing.totalMaxMs).toBeLessThanOrEqual(12_000);
+    // 倾听 keeps its long pause, but types just as fast.
+    expect(TALK_PACING.listen.perCharMs).toBe(pacing.perCharMs);
+    expect(TALK_PACING.listen.idleMs).toBe(9_000);
+  });
+
+  it("shows a quick reply 1.5–4 s after the line, typing only when it is long enough", () => {
     const pacing = TALK_PACING.dialogue;
     for (const value of [0.01, 0.5, 0.99]) {
       const timing = quickReplyTiming("我今天被老板夸了", "哇真的假的", pacing, fixed(value));
-      expect(timing.totalMs).toBeGreaterThanOrEqual(5_000);
-      expect(timing.totalMs).toBeLessThanOrEqual(10_000);
+      expect(timing.totalMs).toBeGreaterThanOrEqual(1_500);
+      expect(timing.totalMs).toBeLessThanOrEqual(4_000);
       if (timing.typingFromMs !== null)
         expect(timing.totalMs - timing.typingFromMs).toBeGreaterThanOrEqual(1_500);
     }

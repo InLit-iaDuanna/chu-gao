@@ -14,8 +14,8 @@ export type TalkEntry = { from: "user" | "xiie"; text: string };
 /** Lines plus quick replies one batch may carry. */
 export const TALK_ENTRIES_MAX = 48;
 /**
- * A quick reply is a blurt, never the real answer: at phone typing speed
- * only ~6 characters fit in 5–10 s, 8 at the very most.
+ * A quick reply is a blurt, never the real answer: at the pacing above only
+ * a handful of characters land within a couple of seconds, 8 at the most.
  */
 export const QUICK_REPLY_CHARS = 8;
 /** The considered reply shows as at most this many bubbles. */
@@ -110,11 +110,12 @@ export function splitTalkReply(text: string): string[] {
 /* ---------------------------------------------------------------------------
  * Pacing, from studies of chat and phone typing (docs/TALK_PACING.md):
  * - a pause over ~1.2 s marks the end of a thought; people who send bursts
- *   need 2.6–3.5 s before "they are done" is safe;
- * - Chinese pinyin on a phone runs ~43–52 chars/min, i.e. ~1.15–1.2 s a
- *   character, so a blurt that lands in 5–10 s is at most 6–8 characters;
+ *   need 2.6–3.5 s before "they are done" is safe, but the model is already
+ *   slow, so the pause is kept short and only hides a little of the wait;
  * - a considered bubble needs reading + thinking + typing: the first lands
- *   2.5–12 s in, the next 1.2–9 s later, a whole reply within 30 s.
+ *   under 5 s, the next 1–3 s later, a whole reply within 12 s;
+ * - typing is the only deliberate delay left: a short bubble must never
+ *   take twenty seconds to show up.
  * ------------------------------------------------------------------------- */
 
 export type TalkPacing = {
@@ -142,19 +143,19 @@ export type TalkPacing = {
 
 export const TALK_PACING: Record<"dialogue" | "listen", TalkPacing> = {
   dialogue: {
-    idleMs: 2_800,
-    idleJitterMs: 900,
-    quickMinMs: 5_000,
-    quickMaxMs: 10_000,
-    perCharMs: 1_150,
+    idleMs: 1_800,
+    idleJitterMs: 600,
+    quickMinMs: 1_500,
+    quickMaxMs: 4_000,
+    perCharMs: 260,
     considers: true,
-    firstMinMs: 2_500,
-    firstMaxMs: 12_000,
-    nextMinMs: 1_200,
-    nextMaxMs: 9_000,
-    gapMinMs: 700,
-    gapMaxMs: 1_800,
-    totalMaxMs: 30_000,
+    firstMinMs: 800,
+    firstMaxMs: 5_000,
+    nextMinMs: 600,
+    nextMaxMs: 3_000,
+    gapMinMs: 400,
+    gapMaxMs: 1_000,
+    totalMaxMs: 12_000,
   },
   // A listener lets the talker run on, and speaks only after deciding to.
   listen: {
@@ -162,15 +163,15 @@ export const TALK_PACING: Record<"dialogue" | "listen", TalkPacing> = {
     idleJitterMs: 2_000,
     quickMinMs: 1_200,
     quickMaxMs: 2_500,
-    perCharMs: 1_150,
+    perCharMs: 260,
     considers: false,
-    firstMinMs: 1_600,
-    firstMaxMs: 9_000,
-    nextMinMs: 1_200,
-    nextMaxMs: 8_000,
-    gapMinMs: 700,
-    gapMaxMs: 1_800,
-    totalMaxMs: 24_000,
+    firstMinMs: 600,
+    firstMaxMs: 4_000,
+    nextMinMs: 500,
+    nextMaxMs: 2_500,
+    gapMinMs: 400,
+    gapMaxMs: 1_000,
+    totalMaxMs: 12_000,
   },
 };
 
@@ -220,11 +221,13 @@ export function bubbleSchedule(
     const typing =
       typedChars(bubble) * logNormal(pacing.perCharMs, 0.22, random);
     if (!index) {
+      // Reading and thinking are already paid for by the model's own latency:
+      // keep them short and never let them push the first bubble far out.
       const read = pacing.considers
-        ? clamp((userChars / 7) * 1000, 1_000, 4_500) * between(0.8, 1.2, random)
+        ? clamp((userChars / 9) * 1000, 500, 1_500) * between(0.85, 1.15, random)
         : 0;
       const plan = pacing.considers
-        ? clamp(logNormal(2_500, 0.45, random), 1_200, 6_000)
+        ? clamp(logNormal(900, 0.45, random), 400, 2_500)
         : 0;
       at = clamp(read + plan + typing, pacing.firstMinMs, pacing.firstMaxMs);
     } else {
@@ -251,10 +254,10 @@ export function quickReplyTiming(
   random: () => number = Math.random,
 ) {
   const read =
-    clamp((typedChars(userLine) / 12) * 1000, 400, 1_500) *
+    clamp((typedChars(userLine) / 12) * 1000, 300, 1_200) *
     between(0.85, 1.15, random);
-  const think = between(200, 600, random);
-  const typing = typedChars(reply) * logNormal(1_200, 0.18, random);
+  const think = between(150, 500, random);
+  const typing = typedChars(reply) * logNormal(pacing.perCharMs, 0.18, random);
   const totalMs = Math.round(
     clamp(
       read + think + typing + between(0, 1_500, random),

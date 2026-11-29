@@ -9,10 +9,12 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   invalid?: boolean;
 }
 
+// Phones get 16px text: iOS Safari zooms the page when a focused control
+// renders below 16px. Desktop keeps the tighter 12/14px scale.
 const sizeClass: Record<NonNullable<InputProps["controlSize"]>, string> = {
   sm: "h-8 px-2.5 text-xs",
-  md: "h-9 px-3 text-sm",
-  lg: "h-11 px-3 text-sm",
+  md: "h-9 px-3 text-base sm:text-sm",
+  lg: "h-11 px-3 text-base sm:text-sm",
 };
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(

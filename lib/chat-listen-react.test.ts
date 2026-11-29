@@ -39,7 +39,9 @@ it("shows Flash the earlier talk and puts the newest line last", () => {
     ],
     ["面试官人挺好", "  ", "但是最后一轮没过"],
   );
-  expect(system).toEqual({ role: "system", content: LISTEN_REACT_PROMPT });
+  expect(system.role).toBe("system");
+  expect(system.content.startsWith(LISTEN_REACT_PROMPT)).toBe(true);
+  expect(system.content).toContain("性格：温柔");
   expect(user.role).toBe("user");
   expect(user.content).toContain("他：今天去面试了");
   expect(user.content).toContain("你：（安静地听着）");
@@ -55,13 +57,22 @@ it("tells Flash what it already murmured in this stretch", () => {
 
 it("对谈 asks for a blurted reply and allows a few more characters", () => {
   const [system, user] = reactMessages([], ["我被老板夸了"], ["哈哈"], "dialogue");
-  expect(system.content).toBe(DIALOGUE_QUICK_PROMPT);
+  expect(system.content.startsWith(DIALOGUE_QUICK_PROMPT)).toBe(true);
   expect(user.content).toContain("这一段你已经顺口回过：哈哈");
   expect(parseReaction("happy 哈哈哈真的假的", 8)).toEqual({
     reaction: "happy",
     line: "哈哈哈真的假的",
   });
   expect(parseReaction("wow 这也太太太太离谱了吧", 8).line).toBeNull();
+});
+
+it("speaks the persona's voice in the quick layer too", () => {
+  const [system] = reactMessages([], ["今天好累"], [], "dialogue", "sharp");
+  expect(system.content).toContain("毒舌损友");
+  expect(system.content).toContain("你这不叫忙");
+  expect(reactMessages([], ["今天好累"], [], "listen", "lazy")[0].content).toContain(
+    "慵懒随性",
+  );
 });
 
 it("works for the very first line of a new conversation", () => {

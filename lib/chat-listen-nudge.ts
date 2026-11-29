@@ -11,7 +11,7 @@ import {
   type UpstreamChatMessage,
 } from "@/lib/chat-upstream";
 import { chatModelCallUsage } from "@/lib/chat-token-billing";
-import { isListenSilence } from "@/lib/chat-conversation-mode";
+import { isListenSilence, talkPersonaPrompt, type TalkPersona } from "@/lib/chat-conversation-mode";
 import { callListenFlash } from "@/lib/chat-listen-flash";
 import { logger } from "@/lib/logger";
 
@@ -58,6 +58,11 @@ export function nudgeHistory(
 
 export function nudgeInstruction(reason: ListenNudgeReason) {
   return `[系统提示：用户在输入框里${reason === "rewriting" ? "写了又删了好几次" : "停了半分钟没有发送"}。按倾听模式的要求，轻轻提一嘴。]`;
+}
+
+/** The nudge rules plus the personality, so every line sounds like Xiie. */
+export function nudgePrompt(persona?: TalkPersona | string) {
+  return `${LISTEN_NUDGE_PROMPT}\n${talkPersonaPrompt(persona)}`;
 }
 
 /** One clean sentence, or null when the model said nothing usable. */
@@ -108,13 +113,15 @@ export async function generateListenNudge(
   reason: ListenNudgeReason,
   logContext?: ModelCallContext,
   queued: string[] = [],
+  persona?: TalkPersona | string,
 ): Promise<string | null> {
   const input = nudgeInput(messages, reason, queued);
+  const prompt = nudgePrompt(persona);
   // Flash answers in about a second; the main model is the fallback.
   try {
     const quick = await callListenFlash(
       [
-        { role: "system", content: LISTEN_NUDGE_PROMPT },
+        { role: "system", content: prompt },
         ...input.map((message) => ({
           role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
           content: String(message.content),
@@ -136,7 +143,7 @@ export async function generateListenNudge(
   const transport = config.transport;
   const body =
     transport === "responses_sse"
-      ? responsesRequestBody(config.model, input, LISTEN_NUDGE_PROMPT, "low", {
+      ? responsesRequestBody(config.model, input, prompt, "low", {
           stream: true,
           maxOutputTokens: 1_024,
         })
@@ -144,11 +151,11 @@ export async function generateListenNudge(
         ? anthropicMessagesRequestBody(
             config.model,
             input,
-            LISTEN_NUDGE_PROMPT,
+            prompt,
             "low",
             { stream: true, maxOutputTokens: 1_024 },
           )
-        : chatCompletionsRequestBody(config.model, input, LISTEN_NUDGE_PROMPT, {
+        : chatCompletionsRequestBody(config.model, input, prompt, {
             effort: "low",
             maxOutputTokens: 1_024,
             includeUsage: true,

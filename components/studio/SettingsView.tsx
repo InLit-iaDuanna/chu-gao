@@ -144,7 +144,7 @@ function RedeemSection({ onRedeemed }: { onRedeemed: () => void }) {
       <p className="field-label">兑换码</p>
       <div className="mt-2 flex gap-2">
         <Input
-          className="surface-panel-soft h-10 flex-1 px-3 font-mono text-sm outline-none placeholder:text-text-faint"
+          className="surface-panel-soft h-10 flex-1 px-3 font-mono text-base outline-none placeholder:text-text-faint sm:text-sm"
           placeholder="输入兑换码"
           value={code}
           onChange={(event) => setCode(event.target.value)}
@@ -450,7 +450,7 @@ function AppearanceSection() {
               value={customHex}
               onChange={(event) => setCustomHex(event.target.value)}
               spellCheck={false}
-              className="surface-panel-soft h-9 w-28 px-3 font-mono text-sm outline-none placeholder:text-text-faint"
+              className="surface-panel-soft h-9 w-28 px-3 font-mono text-base outline-none placeholder:text-text-faint sm:text-sm"
               placeholder="#60a5fa"
             />
             <Button

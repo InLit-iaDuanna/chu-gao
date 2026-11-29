@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fail, ok } from "@/lib/api-response";
+import { talkPersonaSchema } from "@/lib/chat-conversation-mode";
 import { chatRequestUser } from "@/lib/chat-turn-http";
 import { db } from "@/lib/db";
 import { readJsonBodySafe } from "@/lib/request-body";
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
       murmurs: z.array(z.string().max(32)).max(6).optional(),
       // 对谈 asks for a blurted reply; 倾听 (default) for a nod.
       mode: z.enum(["listen", "dialogue"]).optional(),
+      // Which personality the blurt speaks in.
+      talkPersona: talkPersonaSchema.optional(),
     })
     .strict()
     .safeParse(body.data);
@@ -53,6 +56,7 @@ export async function POST(request: Request) {
       { userId: auth.userId!, ...(conversationId ? { conversationId } : {}) },
       parsed.data.murmurs ?? [],
       parsed.data.mode ?? "listen",
+      parsed.data.talkPersona,
     );
     return ok(result ?? { reaction: null, line: null });
   } catch (error) {

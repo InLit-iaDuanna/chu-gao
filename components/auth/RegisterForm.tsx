@@ -148,7 +148,7 @@ export function RegisterForm({
         <Input
           id="register-email"
           controlSize="lg"
-          className="h-11 text-sm tracking-normal"
+          className="h-11 text-base tracking-normal sm:text-sm"
           placeholder="you@example.com"
           type="email"
           autoComplete="email"
@@ -162,7 +162,7 @@ export function RegisterForm({
         <Input
           id="register-name"
           controlSize="lg"
-          className="h-11 text-sm tracking-normal"
+          className="h-11 text-base tracking-normal sm:text-sm"
           placeholder="可选"
           value={name}
           autoComplete="name"
@@ -181,7 +181,7 @@ export function RegisterForm({
             minLength={8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="h-11 pr-12 text-sm tracking-normal"
+            className="h-11 pr-12 text-base tracking-normal sm:text-sm"
             required
           />
           <IconButton
@@ -237,7 +237,7 @@ export function RegisterForm({
             autoComplete="new-password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            className="h-11 pr-12 text-sm tracking-normal"
+            className="h-11 pr-12 text-base tracking-normal sm:text-sm"
             required
           />
           <IconButton
@@ -258,7 +258,7 @@ export function RegisterForm({
           <Input
             id="invite-code"
             controlSize="lg"
-            className="h-11 text-sm tracking-normal"
+            className="h-11 text-base tracking-normal sm:text-sm"
             placeholder="输入管理员发放的邀请码"
             value={inviteCode}
             onChange={(event) => setInviteCode(event.target.value)}

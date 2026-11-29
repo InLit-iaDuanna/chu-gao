@@ -332,7 +332,9 @@ export function CommandDock({
                 }
               }}
               className={cn(
-                "block max-h-[180px] w-full min-w-0 resize-none rounded-none border-0 bg-transparent p-0 text-[15px] leading-6 shadow-none outline-none placeholder:text-text-faint hover:border-transparent hover:bg-transparent focus:border-transparent focus:shadow-none focus:ring-0 focus-visible:ring-0 disabled:bg-transparent sm:min-h-14",
+                // 16px on phones: iOS Safari zooms the page when a focused
+                // textarea renders below 16px.
+                "block max-h-[180px] w-full min-w-0 resize-none rounded-none border-0 bg-transparent p-0 text-base leading-6 shadow-none outline-none placeholder:text-text-faint hover:border-transparent hover:bg-transparent focus:border-transparent focus:shadow-none focus:ring-0 focus-visible:ring-0 disabled:bg-transparent sm:text-[15px] sm:min-h-14",
                 "min-h-12",
                 isChat && "pr-10 sm:pr-0",
               )}
@@ -852,7 +854,7 @@ export function CommandDock({
             onChange={(event) => onPromptChange(event.target.value)}
             maxLength={promptMaxLength}
             aria-label="展开的提示词"
-            className="h-[min(50dvh,400px)] resize-none text-sm leading-7"
+            className="h-[min(50dvh,400px)] resize-none text-base leading-7 sm:text-sm"
           />
           <div className="flex items-center justify-end gap-3">
             <CopyTextButton text={prompt} />

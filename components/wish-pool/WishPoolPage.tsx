@@ -129,7 +129,7 @@ export function WishPoolPage(): React.ReactElement {
   const isAdmin = viewer?.role === "ADMIN";
 
   return (
-    <main className="min-h-screen min-w-0 break-words bg-background text-sm tracking-normal text-foreground">
+    <main className="min-h-dvh min-w-0 break-words bg-background text-sm tracking-normal text-foreground">
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">

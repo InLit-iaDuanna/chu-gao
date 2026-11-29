@@ -15,10 +15,11 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
   invalid?: boolean;
 }
 
+// See Input: 16px on phones avoids the iOS focus zoom.
 const sizeClass: Record<NonNullable<TextareaProps["controlSize"]>, string> = {
   sm: "min-h-16 px-2.5 py-1.5 text-xs",
-  md: "min-h-20 px-2.5 py-2 text-sm",
-  lg: "min-h-28 px-3 py-2.5 text-sm",
+  md: "min-h-20 px-2.5 py-2 text-base sm:text-sm",
+  lg: "min-h-28 px-3 py-2.5 text-base sm:text-sm",
 };
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(

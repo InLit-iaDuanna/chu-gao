@@ -49,7 +49,7 @@ export function PromptNodeBody({
         maxLength={4000}
         placeholder="描述画面…"
         onChange={(event) => onUpdate({ text: event.target.value })}
-        className="w-full resize-none rounded-md border border-border bg-background p-2 text-xs leading-5 text-foreground outline-none placeholder:text-text-faint focus:border-border-strong"
+        className="w-full touch-auto resize-none rounded-md border border-border bg-background p-2 text-xs leading-5 text-foreground outline-none placeholder:text-text-faint focus:border-border-strong"
       />
     </div>
   );
@@ -118,7 +118,7 @@ export function StyleNodeBody({
         maxLength={1000}
         aria-label="风格描述"
         onChange={(event) => onUpdate({ text: event.target.value })}
-        className="w-full resize-none rounded-md border border-border bg-background p-2 text-xs leading-5 text-foreground outline-none placeholder:text-text-faint focus:border-border-strong"
+        className="w-full touch-auto resize-none rounded-md border border-border bg-background p-2 text-xs leading-5 text-foreground outline-none placeholder:text-text-faint focus:border-border-strong"
       />
     </div>
   );
@@ -174,7 +174,7 @@ export function NoteNodeBody({
         placeholder="记录这一组节点的用途…"
         aria-label="批注内容"
         onChange={(event) => onUpdate({ text: event.target.value })}
-        className="w-full resize-none rounded-md border border-warning/20 bg-background/70 p-2 text-xs leading-5 text-foreground outline-none placeholder:text-text-faint focus:border-warning/40"
+        className="w-full touch-auto resize-none rounded-md border border-warning/20 bg-background/70 p-2 text-xs leading-5 text-foreground outline-none placeholder:text-text-faint focus:border-warning/40"
       />
     </div>
   );
@@ -243,7 +243,7 @@ export function TextNodeBody({
         rows={2}
         aria-label="文字内容"
         onChange={(e) => onUpdate({ text: e.target.value })}
-        className="resize-none text-xs"
+        className="touch-auto resize-none text-xs"
       />
       <div className="grid grid-cols-3 gap-1">
         <Input

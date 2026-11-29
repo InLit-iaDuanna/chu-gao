@@ -149,7 +149,7 @@ export function ConversationSidebar({
           placeholder="搜索对话"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="h-8 rounded-lg border-transparent bg-transparent pl-8 text-sm placeholder:text-text-faint hover:bg-[rgb(var(--text)/0.05)] focus:border-transparent focus:bg-[rgb(var(--text)/0.05)]"
+          className="h-8 rounded-lg border-transparent bg-transparent pl-8 text-base placeholder:text-text-faint hover:bg-[rgb(var(--text)/0.05)] focus:border-transparent focus:bg-[rgb(var(--text)/0.05)] sm:text-sm"
         />
       </div>
       <div className="min-h-0 flex-1 space-y-px overflow-y-auto px-2 pb-4 overscroll-contain">
@@ -241,7 +241,7 @@ export function ConversationSidebar({
                       setDeletingId(null);
                     }
                   }}
-                  className="studio-thread-delete mr-0.5 h-7 w-7 shrink-0 rounded-md text-text-muted hover:text-danger focus-visible:text-foreground"
+                  className="studio-thread-delete mr-0.5 h-7 w-7 max-sm:h-8 max-sm:w-8 shrink-0 rounded-md text-text-muted hover:text-danger focus-visible:text-foreground"
                 >
                   <Trash2 size={14} />
                 </IconButton>

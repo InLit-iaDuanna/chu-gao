@@ -40,7 +40,9 @@ export function DropdownMenu({
           align="end"
           sideOffset={6}
           className={cn(
-            "smooth-surface surface-overlay relative z-50 min-w-48 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-lg)] outline-none",
+            // z-[70] keeps menus above dialogs/popovers (both z-50) when a menu
+            // is opened from inside one; the max-h keeps long menus on-screen.
+            "smooth-surface surface-overlay relative z-[70] max-h-[min(70dvh,var(--radix-dropdown-menu-content-available-height,70dvh))] min-w-48 max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-lg)] outline-none",
             className,
           )}
         >

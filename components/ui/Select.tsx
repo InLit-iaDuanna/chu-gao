@@ -28,10 +28,11 @@ export interface SelectProps {
   "aria-describedby"?: string;
 }
 
+// See Input: 16px on phones avoids the iOS focus zoom.
 const sizeClass: Record<NonNullable<SelectProps["controlSize"]>, string> = {
   sm: "h-7 px-2.5 text-xs",
-  md: "h-8 px-2.5 text-sm",
-  lg: "h-10 px-3 text-sm",
+  md: "h-8 px-2.5 text-base sm:text-sm",
+  lg: "h-10 px-3 text-base sm:text-sm",
 };
 
 export function Select({
@@ -79,7 +80,7 @@ export function Select({
           position="popper"
           sideOffset={6}
           className={cn(
-            "z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border border-border bg-surface shadow-[var(--shadow-md)]",
+            "z-[70] max-h-[min(320px,var(--radix-select-content-available-height,min(320px,70dvh)))] min-w-[var(--radix-select-trigger-width)] overflow-hidden overscroll-contain rounded-md border border-border bg-surface shadow-[var(--shadow-md)]",
             contentClassName,
           )}
         >

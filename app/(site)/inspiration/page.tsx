@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function InspirationPage() {
   return (
-    <Suspense fallback={<div className="mx-auto min-h-screen max-w-7xl px-6 py-16 text-sm text-text-muted">正在读取灵感…</div>}>
+    <Suspense fallback={<div className="mx-auto min-h-dvh max-w-7xl px-6 py-16 text-sm text-text-muted">正在读取灵感…</div>}>
       <InspirationFeed />
     </Suspense>
   );

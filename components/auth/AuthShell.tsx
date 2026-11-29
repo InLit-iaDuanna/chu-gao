@@ -65,8 +65,8 @@ export function AuthShell({
   }
 
   return (
-    <div className="grid min-h-screen bg-background lg:grid-cols-[1fr_1.1fr]">
-      <main className="flex min-h-screen flex-col px-6 py-6 sm:px-10">
+    <div className="grid min-h-dvh bg-background lg:grid-cols-[1fr_1.1fr]">
+      <main className="flex min-h-dvh flex-col px-6 py-6 sm:px-10">
         <Link href="/" aria-label="返回首页" className="w-fit">
           <Logo />
         </Link>
@@ -78,7 +78,7 @@ export function AuthShell({
         </p>
       </main>
 
-      <aside className="sticky top-0 hidden h-screen p-3 lg:block">
+      <aside className="sticky top-0 hidden h-dvh p-3 lg:block">
         <div className="auth-art relative h-full overflow-hidden rounded-[24px] bg-surface-3">
           <Image
             src={art}

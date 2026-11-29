@@ -56,7 +56,9 @@ export function DialogContent({
       <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
       <RadixDialog.Content
         className={cn(
-          "smooth-surface surface-modal fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-surface shadow-[var(--shadow-lg)] outline-none",
+          // max-h + overflow-y-auto: a long body used to be clipped on phones and
+          // the footer buttons became unreachable; the dialog scrolls instead.
+          "smooth-surface surface-modal fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-[480px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface shadow-[var(--shadow-lg)] outline-none",
           className,
         )}
         {...props}
@@ -65,7 +67,7 @@ export function DialogContent({
         {hideClose ? null : (
           <RadixDialog.Close
             aria-label="关闭"
-            className="absolute right-3 top-3 inline-flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
+            className="absolute right-3 top-3 inline-flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors after:absolute after:-inset-1 after:content-[''] hover:bg-surface-2 hover:text-foreground"
           >
             <X size={14} aria-hidden="true" />
           </RadixDialog.Close>
@@ -117,7 +119,7 @@ export function DialogFooter({
   return (
     <div
       className={cn(
-        "flex items-center justify-end gap-2 border-t border-border px-5 py-3",
+        "flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3",
         className,
       )}
       {...props}

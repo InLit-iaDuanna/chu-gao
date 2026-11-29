@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ListenReaction, QuickLayerMode } from "@/lib/chat-listen-react";
+import type { TalkPersona } from "@/lib/chat-conversation-mode";
 import {
   idleWaitMs,
   talkUserText,
@@ -36,6 +37,8 @@ export async function requestListenNudge(input: {
   reason: ListenNudgeReason;
   /** Lines said in this stretch that are not sent yet. */
   lines?: string[];
+  /** Which personality Xiie speaks in. */
+  talkPersona?: TalkPersona;
 }): Promise<string | null> {
   try {
     const result = await request<{ line: string | null }>(
@@ -72,6 +75,8 @@ export async function requestListenReaction(input: {
   murmurs: string[];
   /** 对谈 asks for a blurted quick reply instead of a nod. */
   mode?: QuickLayerMode;
+  /** Which personality Xiie speaks in. */
+  talkPersona?: TalkPersona;
 }): Promise<{ reaction: ListenReaction; line: string | null } | null> {
   try {
     const result = await request<{
@@ -97,6 +102,10 @@ export async function requestListenReaction(input: {
  * While the user is typing nothing is sent; if they hesitate (text sits
  * untouched, or they keep writing and erasing) `onNudge` fires once per
  * stretch of talk.
+ *
+ * A reply that has not shown a single bubble yet is not worth waiting for:
+ * a line said then calls `onInterrupt` (the app cancels that turn) and the
+ * batch it was answering is sent again together with the new line.
  */
 export function useListenQueue({
   enabled,
@@ -107,6 +116,8 @@ export function useListenQueue({
   pacing,
   flush,
   onNudge,
+  interruptible = false,
+  onInterrupt,
 }: {
   enabled: boolean;
   /** A reply is in flight; new lines wait for it. */
@@ -123,6 +134,10 @@ export function useListenQueue({
   flush: (content: string, entries: TalkEntry[]) => Promise<boolean>;
   /** The user is hesitating; called at most once per stretch of talk. */
   onNudge?: (reason: ListenNudgeReason) => void;
+  /** The reply in flight has shown nothing yet, so it can be taken back. */
+  interruptible?: boolean;
+  /** Take back the reply in flight; it is cancelled by the app. */
+  onInterrupt?: (batch: readonly TalkEntry[]) => void;
 }) {
   const [entries, setEntries] = useState<TalkEntry[]>([]);
   const lines = entries
@@ -144,6 +159,15 @@ export function useListenQueue({
   busyRef.current = busy;
   const keyRef = useRef(conversationKey);
   keyRef.current = conversationKey;
+  // The batch whose reply is on its way; null once that reply landed.
+  const inFlight = useRef<TalkEntry[] | null>(null);
+  // A batch the user already took back: it is back in the queue, so a late
+  // refusal from its old send must not put it in a second time.
+  const abandoned = useRef<TalkEntry[] | null>(null);
+  const interruptibleRef = useRef(interruptible);
+  interruptibleRef.current = interruptible;
+  const interruptRef = useRef(onInterrupt);
+  interruptRef.current = onInterrupt;
 
   // One nudge per stretch of talk; a sent line starts a new stretch.
   const nudged = useRef(false);
@@ -166,6 +190,8 @@ export function useListenQueue({
     if (previous === null || previous === conversationKey) return;
     setEntries([]);
     setHeld(false);
+    inFlight.current = null;
+    abandoned.current = null;
     newStretch();
   }, [conversationKey, newStretch]);
 
@@ -196,7 +222,17 @@ export function useListenQueue({
     (line: string) => {
       const text = line.trim();
       if (!text) return;
-      setEntries((value) => [...value, { from: "user", text }]);
+      const batch = inFlight.current;
+      if (busyRef.current && batch && interruptibleRef.current) {
+        // The reply on its way has shown nothing yet: take it back and let
+        // the lines it was answering go out again with this one.
+        inFlight.current = null;
+        abandoned.current = batch;
+        interruptRef.current?.(batch);
+        setEntries((value) => [...batch, ...value, { from: "user", text }]);
+      } else {
+        setEntries((value) => [...value, { from: "user", text }]);
+      }
       pause.current = pacingRef.current
         ? idleWaitMs(pacingRef.current)
         : LISTEN_IDLE_MS;
@@ -225,6 +261,10 @@ export function useListenQueue({
   // Something in the box means the user is still talking: never send then.
   const composing = enabled && Boolean(draft.trim());
   const hasLines = lines.length > 0;
+  // A reply that landed takes its batch with it: nothing left to re-send.
+  useEffect(() => {
+    if (!busy && !flushing.current) inFlight.current = null;
+  }, [busy]);
   useEffect(() => {
     if (busy || held || composing || !hasLines || flushing.current) return;
     if (enabled && hold) return;
@@ -238,8 +278,16 @@ export function useListenQueue({
       // The batch shows as the sent message from here on; lines said while
       // it is in flight queue up behind it. A refused send puts it back.
       setEntries((value) => value.slice(batch.length));
+      inFlight.current = batch;
       const key = keyRef.current;
       const restore = () => {
+        inFlight.current = null;
+        if (abandoned.current === batch) {
+          // The lines are already queued again; a refused send just waits.
+          abandoned.current = null;
+          setHeld(true);
+          return;
+        }
         // A new conversation started from the queue keeps no stale lines.
         if (key !== null && keyRef.current !== key) return;
         setEntries((value) => [...batch, ...value]);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fail, ok } from "@/lib/api-response";
+import { talkPersonaSchema } from "@/lib/chat-conversation-mode";
 import { chatRequestUser } from "@/lib/chat-turn-http";
 import { db } from "@/lib/db";
 import { readJsonBodySafe } from "@/lib/request-body";
@@ -23,6 +24,8 @@ export async function POST(request: Request) {
       reason: z.enum(["stalled", "rewriting"]),
       // Lines already said in this stretch that are not sent yet.
       lines: z.array(z.string().min(1).max(2_000)).max(12).optional(),
+      // Which personality Xiie nudges in.
+      talkPersona: talkPersonaSchema.optional(),
     })
     .strict()
     .safeParse(body.data);
@@ -51,6 +54,7 @@ export async function POST(request: Request) {
       parsed.data.reason,
       { userId: auth.userId!, conversationId: conversation.id },
       parsed.data.lines ?? [],
+      parsed.data.talkPersona,
     );
     return ok({ line });
   } catch (error) {

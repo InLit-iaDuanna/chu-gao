@@ -61,7 +61,7 @@ export default async function HomePage(): Promise<React.ReactElement> {
   }
 
   return (
-    <main className="min-h-screen overflow-x-clip bg-background text-foreground">
+    <main className="min-h-dvh overflow-x-clip bg-background text-foreground">
       <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center justify-between px-5 sm:px-8">
           <Logo />

@@ -1,4 +1,8 @@
-import { isListenSilence } from "@/lib/chat-conversation-mode";
+import {
+  isListenSilence,
+  talkPersonaPrompt,
+  type TalkPersona,
+} from "@/lib/chat-conversation-mode";
 import { QUICK_REPLY_CHARS } from "@/lib/chat-talk";
 
 /** Which quick layer is asked for: 倾听's nod or 对谈's blurted reply. */
@@ -62,12 +66,15 @@ const clip = (text: string, limit: number) =>
 /**
  * What Flash sees: a few earlier messages for context, the lines said in
  * this stretch with the newest one last, and what Xiie already murmured.
+ * The persona rides in the system prompt so the blurt sounds like the same
+ * Xiie that writes the considered reply.
  */
 export function reactMessages(
   history: { role: string; content: string }[],
   lines: string[],
   murmurs: string[] = [],
   mode: QuickLayerMode = "listen",
+  persona?: TalkPersona | string,
 ): { role: "system" | "user" | "assistant"; content: string }[] {
   const spoken = murmurs
     .map((murmur) => murmur.trim())
@@ -97,7 +104,7 @@ export function reactMessages(
   return [
     {
       role: "system",
-      content: mode === "dialogue" ? DIALOGUE_QUICK_PROMPT : LISTEN_REACT_PROMPT,
+      content: `${mode === "dialogue" ? DIALOGUE_QUICK_PROMPT : LISTEN_REACT_PROMPT}\n${talkPersonaPrompt(persona)}`,
     },
     {
       role: "user",

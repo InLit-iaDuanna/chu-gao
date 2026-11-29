@@ -32,6 +32,8 @@ export interface ChatTurnInput {
   imageN?: number;
   /** 对谈 / 倾听. Omitted means 详答. */
   conversationMode?: "dialogue" | "listen" | "detail";
+  /** 对谈 / 倾听: which personality Xiie speaks in. */
+  talkPersona?: import("@/lib/chat-conversation-mode").TalkPersona;
   /** 对谈 / 倾听: the separate lines and quick replies `content` joins. */
   talk?: Array<{ from: "user" | "xiie"; text: string }>;
   references?: Array<

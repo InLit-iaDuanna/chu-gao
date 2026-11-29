@@ -104,7 +104,7 @@ export function LoginForm({
             id="email"
             type="email"
             controlSize="lg"
-            className="h-11 text-sm tracking-normal"
+            className="h-11 text-base tracking-normal sm:text-sm"
             autoComplete="email"
             required
             value={email}
@@ -125,7 +125,7 @@ export function LoginForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="输入密码"
-              className="h-11 pr-12 text-sm tracking-normal"
+              className="h-11 pr-12 text-base tracking-normal sm:text-sm"
               aria-invalid={Boolean(error)}
             />
             <IconButton

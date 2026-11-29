@@ -140,7 +140,9 @@ export function ReferenceThumbnails({
               aria-label={`移除参考图 ${index + 1}`}
               title="移除参考图"
               onClick={() => onRemove(item.key)}
-              className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full border border-border bg-surface p-0 text-foreground shadow-sm"
+              // 20px is far below a comfortable touch target; the ::after extends
+              // the hit area to ~32px without changing the visual size.
+              className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full border border-border bg-surface p-0 text-foreground shadow-sm after:absolute after:-inset-1.5 after:content-['']"
             >
               <X size={11} />
             </IconButton>

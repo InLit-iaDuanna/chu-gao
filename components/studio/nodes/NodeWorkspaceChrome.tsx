@@ -127,7 +127,15 @@ export function NodeWorkspaceToolbar({
   return (
     <TooltipProvider delayDuration={250}>
       <header className="contents">
-        <div className="absolute left-3 top-3 z-40 flex min-w-0 max-w-[calc(100%-24px)] items-center gap-1 rounded-lg border border-border bg-surface/95 px-1 shadow-md backdrop-blur-md">
+        <div
+          className={cn(
+            "absolute left-3 top-3 z-40 flex min-w-0 items-center gap-1 rounded-lg border border-border bg-surface/95 px-1 shadow-md backdrop-blur-md",
+            // 打开工作流概览时给右侧面板让位（桌面端面板与顶栏同高）
+            panelOpen
+              ? "max-w-[calc(100%-24px)] lg:max-w-[calc(100%-300px)]"
+              : "max-w-[calc(100%-24px)]",
+          )}
+        >
           <div
             role="tablist"
             aria-label="节点画布"
@@ -435,12 +443,12 @@ export function NodeCanvasStatus({
 }) {
   return (
     <TooltipProvider delayDuration={250}>
-      <footer className="absolute bottom-3 right-3 z-40 flex h-9 items-center justify-between gap-3 rounded-md border border-border bg-surface/95 px-2 text-xs text-text-muted shadow-sm backdrop-blur-md">
-        <span className="tabular-nums">
+      <footer className="absolute bottom-3 right-3 z-40 flex h-9 max-w-[calc(100%-24px)] items-center justify-between gap-2 rounded-md border border-border bg-surface/95 px-2 text-xs text-text-muted shadow-sm backdrop-blur-md sm:gap-3">
+        <span className="min-w-0 truncate whitespace-nowrap tabular-nums">
           {nodeCount} 节点 <span className="mx-1 text-text-faint">/</span>{" "}
           {edgeCount} 连线
         </span>
-        <div className="flex items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5">
           <CanvasToolButton
             label="缩小"
             onClick={() => onZoom(1 / 1.15)}
@@ -494,7 +502,7 @@ export function NodeOverview({
   return (
     <aside
       aria-label="工作流概览"
-      className="absolute bottom-14 right-3 top-3 z-40 flex w-64 max-w-[85%] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-lg backdrop-blur-md"
+      className="absolute bottom-28 right-3 top-16 z-40 flex w-64 max-w-[85%] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-lg backdrop-blur-md lg:bottom-14 lg:top-3"
     >
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
         <h2 className="text-sm font-medium">工作流</h2>

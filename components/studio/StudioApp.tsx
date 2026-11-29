@@ -64,6 +64,7 @@ import { ChatContextControl } from "./ChatContextControl";
 import {
   ConversationModeControl,
   useConversationMode,
+  useTalkPersona,
 } from "./ConversationModeControl";
 import {
   LISTEN_REACTION_CUES,
@@ -301,6 +302,8 @@ export function StudioApp({
   const [activeId, setActiveId] = useState<string | null>(initialThreadId);
   // 对谈 / 倾听 / 详答 — remembered per conversation.
   const [conversationMode, setConversationMode] = useConversationMode(activeId);
+  // Xiie's personality in 对谈 / 倾听 — remembered per conversation too.
+  const [talkPersona, setTalkPersona] = useTalkPersona(activeId);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [artifactPreview, setArtifactPreview] = useState<
     { kind: "html"; source: string } | { kind: "deck"; deckId: string } | null
@@ -809,6 +812,8 @@ export function StudioApp({
       setChatConnection("connected");
       sendLock.current = false;
       setBusy(false);
+      setInterrupting(false);
+      setSupersededTurns([]);
       setStreaming(null);
       setPending(null);
       setStatus(null);
@@ -1286,6 +1291,8 @@ export function StudioApp({
     setManagedTurnId(null);
     setChatRecoverable(false);
     setChatConnection("connected");
+    setInterrupting(false);
+    setSupersededTurns([]);
     setActiveId(null);
     activeRef.current = null;
     setConversation(null);
@@ -1988,7 +1995,9 @@ export function StudioApp({
             ? chatContextBudget
             : undefined,
           reasoningEffort,
-          ...(conversationMode !== "detail" ? { conversationMode } : {}),
+          ...(conversationMode !== "detail"
+            ? { conversationMode, talkPersona }
+            : {}),
           ...(submittedTalk ? { talk: submittedTalk } : {}),
           ...chatRequest,
           signal: controller.signal,
@@ -2305,6 +2314,31 @@ export function StudioApp({
       : null;
   const talkModeRef = useRef(talkMode);
   talkModeRef.current = talkMode;
+  // 对谈 / 倾听: a reply that has shown nothing yet can be taken back; a
+  // cancelled turn is remembered so its messages never show up again.
+  const [interrupting, setInterrupting] = useState(false);
+  const [supersededTurns, setSupersededTurns] = useState<string[]>([]);
+  const interruptTalkReply = useCallback(() => {
+    const turn = managedChatTurn.current;
+    if (!turn) return;
+    setSupersededTurns((value) =>
+      value.includes(turn.id) ? value : [...value, turn.id],
+    );
+    // Stop following first: a cancelled attempt's terminal event would
+    // otherwise surface as a 「回复已停止」 failure notice.
+    const controller = chatAbort.current;
+    chatAbort.current = null;
+    controller?.abort();
+    setInterrupting(true);
+    void cancelManagedChat(turn.id, turn.attemptId)
+      .catch(() => {
+        // The turn ran on after all: let its messages show as usual.
+        setSupersededTurns((value) => value.filter((id) => id !== turn.id));
+      })
+      .finally(() => {
+        if (mounted.current) setInterrupting(false);
+      });
+  }, []);
   // 对谈: Xiie's blurted reply on its way; the batch waits for it.
   const [quickPending, setQuickPending] = useState(false);
   const [quickTyping, setQuickTyping] = useState(false);
@@ -2355,6 +2389,7 @@ export function StudioApp({
       lines,
       murmurs: listenMurmurs.current.list,
       mode: dialogue ? "dialogue" : "listen",
+      talkPersona,
     }).then((result) => {
       if (reactionSeq.current !== seq) return;
       if (!result) {
@@ -2419,11 +2454,21 @@ export function StudioApp({
   }, [prompt]);
   const listenQueue = useListenQueue({
     enabled: listenDuplex,
-    busy: busy || chatCompacting || threadLoading,
+    busy: busy || chatCompacting || threadLoading || interrupting,
     hold: quickPending,
     draft: listenDuplex ? prompt : "",
     conversationKey: activeId,
     pacing: talkMode ? TALK_PACING[talkMode] : undefined,
+    // Only a reply that has not shown a single bubble can be taken back;
+    // once bubbles are on screen the new line just queues behind it.
+    interruptible:
+      listenDuplex &&
+      busy &&
+      !chatCompacting &&
+      !threadLoading &&
+      managedChatTurn.current !== null &&
+      !chatIsTerminal(managedChatTurn.current.status),
+    onInterrupt: interruptTalkReply,
     flush: (content, entries) => {
       setListenNudge(null);
       dropListenReaction();
@@ -2443,6 +2488,7 @@ export function StudioApp({
         modelId: chatModel.id,
         reason,
         lines: listenQueueLines.current,
+        talkPersona,
       }).then((line) =>
         setListenNudge((value) =>
           value?.key === conversationId && !value.line
@@ -2478,6 +2524,19 @@ export function StudioApp({
               isListenSilence(lastAssistant.content))
           ? "focus"
           : null;
+
+  // A turn taken back leaves nothing on screen: the lines it was answering
+  // are on their way again in the next batch.
+  const visibleConversation = useMemo(() => {
+    if (!conversation || !supersededTurns.length) return conversation;
+    const messages = conversation.messages.filter(
+      (message) =>
+        !message.chatTurnId || !supersededTurns.includes(message.chatTurnId),
+    );
+    return messages.length === conversation.messages.length
+      ? conversation
+      : { ...conversation, messages };
+  }, [conversation, supersededTurns]);
 
   const handleOpenDeck = useCallback(
     (deckId: string) => setArtifactPreview({ kind: "deck", deckId }),
@@ -2829,7 +2888,7 @@ export function StudioApp({
             </>
           ) : (
             <ConversationTimeline
-              conversation={conversation}
+              conversation={visibleConversation}
               generations={generations}
               models={models}
               pending={pending}
@@ -2894,7 +2953,7 @@ export function StudioApp({
                         aria-pressed={draftStorage === value}
                         onClick={() => setDraftStorage(value)}
                         className={cn(
-                          "inline-flex h-7 items-center gap-1 rounded-full px-2.5 transition-colors",
+                          "inline-flex h-7 max-sm:h-8 items-center gap-1 rounded-full px-2.5 transition-colors",
                           draftStorage === value
                             ? "bg-[rgb(var(--text)/0.1)] text-foreground"
                             : "text-text-muted hover:text-foreground",
@@ -3094,6 +3153,8 @@ export function StudioApp({
                       <ConversationModeControl
                         mode={conversationMode}
                         onChange={setConversationMode}
+                        persona={talkPersona}
+                        onPersonaChange={setTalkPersona}
                         disabled={locked}
                       />
                       {me?.role === "ADMIN" ? (

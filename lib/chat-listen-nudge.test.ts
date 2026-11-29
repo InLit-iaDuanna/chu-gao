@@ -7,6 +7,7 @@ import {
   nudgeHistory,
   nudgeInput,
   nudgeInstruction,
+  nudgePrompt,
 } from "./chat-listen-nudge";
 
 it("feeds only sent messages, opening with the user, silences spelled out", () => {
@@ -44,4 +45,10 @@ it("tells the model it cannot see the draft and names the hesitation", () => {
   expect(LISTEN_NUDGE_PROMPT).toContain("你看不到他正在写什么");
   expect(nudgeInstruction("rewriting")).toContain("写了又删");
   expect(nudgeInstruction("stalled")).toContain("半分钟");
+});
+
+it("nudges in Xiie's current personality", () => {
+  expect(nudgePrompt(undefined)).toContain("性格：温柔");
+  expect(nudgePrompt("sharp")).toContain("性格：毒舌损友");
+  expect(nudgePrompt("sharp")).toContain("你看不到他正在写什么");
 });

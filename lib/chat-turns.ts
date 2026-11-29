@@ -70,10 +70,12 @@ import {
   normalizeConversationMode,
   SHORT_MODE_MAX_OUTPUT_TOKENS,
   TALK_REASONING_EFFORT,
+  talkPersonaSchema,
   trailingSilenceStreak,
   endsWithQuestion,
   isListenSilence,
   type ConversationMode,
+  type TalkPersona,
 } from "@/lib/chat-conversation-mode";
 import {
   normalizeTalk,
@@ -111,6 +113,8 @@ export const chatTurnSchema = z
     references: chatReferencesSchema.optional(),
     // 对谈 / 倾听; anything else (or the default) is 详答.
     conversationMode: z.enum(CONVERSATION_MODES).optional(),
+    // 对谈 / 倾听: which personality Xiie speaks in this turn.
+    talkPersona: talkPersonaSchema.optional(),
     // 对谈 / 倾听: the separate lines (and Xiie's quick replies between
     // them) that `content` joins; kept only when they match it.
     talk: z
@@ -490,6 +494,7 @@ async function resolveConversationMode(
   conversationId: string,
   requested: ConversationMode | undefined,
   talk: TalkEntry[] | null = null,
+  persona: TalkPersona | undefined = undefined,
 ): Promise<{ mode: ConversationMode; instruction: string }> {
   const mode = normalizeConversationMode(requested);
   if (!isShortConversationMode(mode)) return { mode, instruction: "" };
@@ -511,6 +516,7 @@ async function resolveConversationMode(
         ? talkQuickReplies(talk).map((text) => text.slice(0, QUICK_REPLY_CHARS * 2))
         : undefined,
       askedLast: mode === "dialogue" && endsWithQuestion(lastSpoken),
+      persona,
     }),
   };
 }
@@ -575,6 +581,7 @@ export async function createChatTurn(
     // the full output budget, whatever mode the dock is in.
     deckLayout ? undefined : input.conversationMode,
     talkEntries,
+    input.talkPersona,
   );
   const modeInstruction = conversationMode.instruction;
   // 对谈 / 倾听 are quick spoken turns: a short contract, three tools, no

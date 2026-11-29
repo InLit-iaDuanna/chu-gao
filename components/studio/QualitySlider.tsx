@@ -41,7 +41,7 @@ export function QualitySlider({
 
   return (
     <div className={cn("w-full", disabled && "opacity-55")}>
-      <div className={cn("relative", compact ? "h-5" : "h-6")}>
+      <div className={cn("relative", compact ? "h-5" : "h-6 max-sm:h-8")}>
         <div
           className={cn(
             "pointer-events-none absolute left-2 right-2 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-surface-3",

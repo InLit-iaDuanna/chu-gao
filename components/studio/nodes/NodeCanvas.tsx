@@ -108,6 +108,44 @@ interface SelectionMarquee {
   height: number;
 }
 
+/**
+ * 触屏手势状态（全部放在 ref 里，避免高频 setState）。
+ * mode: blank=空白处待判定，node=按在节点卡片上，connect=从输出端口起线，
+ *       pan=平移画布，pinch=双指缩放。
+ */
+interface TouchGesture {
+  mode: "idle" | "blank" | "node" | "connect" | "pan" | "pinch";
+  pointers: Map<number, { x: number; y: number }>;
+  startX: number;
+  startY: number;
+  dragging: boolean;
+  moved: boolean;
+  longPressFired: boolean;
+  nodeId: string | null;
+  pinch: {
+    distance: number;
+    midX: number;
+    midY: number;
+    left: number;
+    top: number;
+    base: Viewport;
+  } | null;
+}
+
+function emptyTouchGesture(): TouchGesture {
+  return {
+    mode: "idle",
+    pointers: new Map(),
+    startX: 0,
+    startY: 0,
+    dragging: false,
+    moved: false,
+    longPressFired: false,
+    nodeId: null,
+    pinch: null,
+  };
+}
+
 function normalizeBounds(
   startX: number,
   startY: number,
@@ -139,10 +177,52 @@ function edgePath(
   return `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
 }
 
+// 端口命中区（屏幕像素，视觉圆点尺寸不变）：鼠标 40px，触屏/触控笔 48px。
 const PORT_HIT_SIZE = 40;
+const PORT_HIT_TOUCH_SIZE = 48;
 const PORT_SNAP_RADIUS = 28;
+// 视口缩放上下限（滚轮、双指、工具条共用）
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 1.75;
+// 触屏手势参数
+const TOUCH_SLOP = 8;
+const LONG_PRESS_MS = 500;
+/** 触屏交互后浏览器会补发 mousedown/mouseup，这个时间窗内一律跳过鼠标流程。 */
+const TOUCH_MOUSE_WINDOW_MS = 700;
 const EMPTY_NODES: GraphNode[] = [];
 const EMPTY_EDGES: GraphEdge[] = [];
+
+const CANVAS_MENU_ITEM_CLASS =
+  "flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-surface-2 disabled:opacity-40";
+
+function clampZoom(zoom: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+}
+
+/** 只接管触屏与触控笔；鼠标（含现有测试里的 fireEvent.mouseDown）保持原有路径。 */
+function isTouchPointerType(pointerType: string | undefined): boolean {
+  return pointerType === "touch" || pointerType === "pen";
+}
+
+/** 部分浏览器会标记合成鼠标事件的来源（Chrome 的 sourceCapabilities）。 */
+type MouseEventWithTouchCapabilities = MouseEvent & {
+  sourceCapabilities?: { firesTouchEvents?: boolean } | null;
+};
+
+/** 触屏设备（粗指针）判断，用来放大端口命中区。 */
+function useCoarsePointer(): boolean {
+  const [coarse, setCoarse] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(pointer: coarse)");
+    const update = () => setCoarse(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return coarse;
+}
 
 type ParentNodeActions = Pick<
   NodeCanvasProps,
@@ -177,6 +257,8 @@ interface CanvasNodeProps {
   active: boolean;
   connecting: boolean;
   zoom: number;
+  /** 端口命中区边长（屏幕像素），触屏上更大。 */
+  portHitSize: number;
   referenceOrder: number;
   modelSource: GraphNode | undefined;
   modelConnected: boolean;
@@ -244,6 +326,7 @@ const CanvasNode = memo(function CanvasNode({
   active,
   connecting,
   zoom,
+  portHitSize,
   referenceOrder,
   modelSource,
   modelConnected,
@@ -333,18 +416,20 @@ const CanvasNode = memo(function CanvasNode({
           variant="ghost"
           type="button"
           aria-label={`从「${meta.label}」连线到生成节点`}
+          data-out-port-node={node.id}
           onMouseDown={(event) => onConnectStart(event, node)}
           className="group absolute z-20 flex -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border-0 bg-transparent p-0 transition-colors hover:bg-brand/10"
           style={{
             top: NODE_HEADER_H / 2,
-            right: -(PORT_HIT_SIZE / zoom) / 2,
-            width: PORT_HIT_SIZE / zoom,
-            height: PORT_HIT_SIZE / zoom,
+            right: -(portHitSize / zoom) / 2,
+            width: portHitSize / zoom,
+            height: portHitSize / zoom,
           }}
         >
+          {/* 整个按钮就是透明命中区：视觉圆点仍为 12px，触屏上命中区 48px */}
           <span
             className={cn(
-              "h-3 w-3 rounded-full border transition-colors",
+              "pointer-events-none h-3 w-3 rounded-full border transition-colors",
               connecting
                 ? "border-brand bg-brand"
                 : "border-border-strong bg-surface group-hover:border-brand",
@@ -594,11 +679,13 @@ const CanvasEdge = memo(function CanvasEdge({
 const NodeInputPorts = memo(function NodeInputPorts({
   node,
   zoom,
+  portHitSize,
   connectingFromId,
   connectingFromKind,
 }: {
   node: GraphNode;
   zoom: number;
+  portHitSize: number;
   connectingFromId: string | null;
   connectingFromKind: NodeKind | null;
 }) {
@@ -621,8 +708,8 @@ const NodeInputPorts = memo(function NodeInputPorts({
         style={{
           left: anchor.x,
           top: anchor.y,
-          width: PORT_HIT_SIZE / zoom,
-          height: PORT_HIT_SIZE / zoom,
+          width: portHitSize / zoom,
+          height: portHitSize / zoom,
         }}
       >
         <span
@@ -680,6 +767,14 @@ export function NodeCanvas({
     useState<SelectionMarquee | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
   const fileDragDepthRef = useRef(0);
+  const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const coarsePointer = useCoarsePointer();
+  const portHitSize = coarsePointer ? PORT_HIT_TOUCH_SIZE : PORT_HIT_SIZE;
+  const touchRef = useRef<TouchGesture>(emptyTouchGesture());
+  const longPressTimerRef = useRef<number | null>(null);
+  const lastTouchAtRef = useRef(0);
 
   const { viewport } = graph;
   const nodesRef = useRef(graph.nodes);
@@ -812,10 +907,7 @@ export function NodeCanvas({
       const px = event.clientX - rect.left;
       const py = event.clientY - rect.top;
       const current = graphRef.current.viewport;
-      const next = Math.min(
-        1.75,
-        Math.max(0.25, current.zoom * Math.exp(-event.deltaY * 0.0012)),
-      );
+      const next = clampZoom(current.zoom * Math.exp(-event.deltaY * 0.0012));
       const scale = next / current.zoom;
       onViewportChange({
         zoom: next,
@@ -846,6 +938,7 @@ export function NodeCanvas({
       if (event.key === "Escape") {
         setSelectedNodeIds([]);
         setSelection(null);
+        setCanvasMenu(null);
         return;
       }
       if (modifier && event.key.toLowerCase() === "a") {
@@ -957,83 +1050,151 @@ export function NodeCanvas({
     clientY: number;
   } | null>(null);
 
-  useEffect(() => {
-    const applyMouseMove = (clientX: number, clientY: number) => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const latest = latestRef.current;
-      if (drag.type === "pan") {
-        latest.onViewportChange({
-          zoom: drag.base.zoom,
-          x: drag.base.x + (clientX - drag.startX),
-          y: drag.base.y + (clientY - drag.startY),
-        });
-      } else if (drag.type === "node") {
-        const pos = latest.toWorld(clientX, clientY);
-        const firstId = drag.ids[0];
-        const firstOffset = firstId ? drag.offsets[firstId] : undefined;
-        if (firstOffset) {
-          const nextFirstX = pos.x - firstOffset.x;
-          const nextFirstY = pos.y - firstOffset.y;
-          latest.onMoveNodes(
-            drag.ids.map((id) => {
-              const offset = drag.offsets[id] ?? firstOffset;
-              return {
-                id,
-                x: Math.round(nextFirstX + firstOffset.x - offset.x),
-                y: Math.round(nextFirstY + firstOffset.y - offset.y),
-              };
-            }),
-          );
-        }
-      } else if (drag.type === "marquee") {
-        const cursor = latest.toWorld(clientX, clientY);
-        const bounds = normalizeBounds(
-          drag.startX,
-          drag.startY,
-          cursor.x,
-          cursor.y,
-        );
-        setSelectionMarquee(bounds);
-        const hitIds = nodesRef.current
-          .filter((node) =>
-            boundsIntersect(bounds, {
-              x: node.x,
-              y: node.y,
-              width: NODE_WIDTH,
-              height:
-                interactionNodeHeights.current.get(node.id) ??
-                estimatedNodeHeight(node),
-            }),
-          )
-          .map((node) => node.id);
-        const merged = drag.baseSelection.length
-          ? [...new Set([...drag.baseSelection, ...hitIds])]
-          : hitIds;
-        setSelectedNodeIds((current) =>
-          current.length === merged.length &&
-          current.every((id, index) => id === merged[index])
-            ? current
-            : merged,
-        );
-        const nextSelection = merged.length
-          ? ({ kind: "node", id: merged.at(-1)! } as const)
-          : null;
-        setSelection((current) =>
-          current?.kind === nextSelection?.kind &&
-          current?.id === nextSelection?.id
-            ? current
-            : nextSelection,
-        );
-      } else {
-        setConnecting((current) =>
-          current
-            ? { ...current, cursor: latest.toWorld(clientX, clientY) }
-            : current,
+  /** 触屏交互后浏览器补发的合成鼠标事件（以及 700ms 内的鼠标事件）一律跳过。 */
+  const isSyntheticMouse = useCallback(
+    (event: MouseEventWithTouchCapabilities | null | undefined) => {
+      if (!event) return false;
+      if (event.sourceCapabilities?.firesTouchEvents) return true;
+      return Date.now() - lastTouchAtRef.current < TOUCH_MOUSE_WINDOW_MS;
+    },
+    [],
+  );
+
+  // ─── 拖拽核心：只依赖 clientX/clientY，鼠标与触屏（pointermove/pointerup）共用 ───
+  const applyDragMove = useCallback((clientX: number, clientY: number) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const latest = latestRef.current;
+    if (drag.type === "pan") {
+      latest.onViewportChange({
+        zoom: drag.base.zoom,
+        x: drag.base.x + (clientX - drag.startX),
+        y: drag.base.y + (clientY - drag.startY),
+      });
+    } else if (drag.type === "node") {
+      const pos = latest.toWorld(clientX, clientY);
+      const firstId = drag.ids[0];
+      const firstOffset = firstId ? drag.offsets[firstId] : undefined;
+      if (firstOffset) {
+        const nextFirstX = pos.x - firstOffset.x;
+        const nextFirstY = pos.y - firstOffset.y;
+        latest.onMoveNodes(
+          drag.ids.map((id) => {
+            const offset = drag.offsets[id] ?? firstOffset;
+            return {
+              id,
+              x: Math.round(nextFirstX + firstOffset.x - offset.x),
+              y: Math.round(nextFirstY + firstOffset.y - offset.y),
+            };
+          }),
         );
       }
-    };
+    } else if (drag.type === "marquee") {
+      const cursor = latest.toWorld(clientX, clientY);
+      const bounds = normalizeBounds(
+        drag.startX,
+        drag.startY,
+        cursor.x,
+        cursor.y,
+      );
+      setSelectionMarquee(bounds);
+      const hitIds = nodesRef.current
+        .filter((node) =>
+          boundsIntersect(bounds, {
+            x: node.x,
+            y: node.y,
+            width: NODE_WIDTH,
+            height:
+              interactionNodeHeights.current.get(node.id) ??
+              estimatedNodeHeight(node),
+          }),
+        )
+        .map((node) => node.id);
+      const merged = drag.baseSelection.length
+        ? [...new Set([...drag.baseSelection, ...hitIds])]
+        : hitIds;
+      setSelectedNodeIds((current) =>
+        current.length === merged.length &&
+        current.every((id, index) => id === merged[index])
+          ? current
+          : merged,
+      );
+      const nextSelection = merged.length
+        ? ({ kind: "node", id: merged.at(-1)! } as const)
+        : null;
+      setSelection((current) =>
+        current?.kind === nextSelection?.kind &&
+        current?.id === nextSelection?.id
+          ? current
+          : nextSelection,
+      );
+    } else {
+      setConnecting((current) =>
+        current
+          ? { ...current, cursor: latest.toWorld(clientX, clientY) }
+          : current,
+      );
+    }
+  }, []);
 
+  /** 松手：结束拖拽；连线时先命中原生端口元素，再用 findInputPortAtPoint 吸附。 */
+  const completeDrag = useCallback((clientX: number, clientY: number) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    latestRef.current.onInteractionEnd();
+    setPanning(false);
+    if (drag.type === "marquee") setSelectionMarquee(null);
+    if (drag.type === "connect") {
+      const elementAtPoint =
+        typeof document.elementFromPoint === "function"
+          ? document.elementFromPoint(clientX, clientY)
+          : null;
+      const hit = elementAtPoint?.closest("[data-in-port-node]") ?? null;
+      const directTo = hit?.getAttribute("data-in-port-node");
+      const directPort = hit?.getAttribute(
+        "data-in-port-key",
+      ) as InputPort | null;
+      const snapped = latestRef.current.findInputPortAtPoint(
+        clientX,
+        clientY,
+        drag.from,
+      );
+      const directNode = directTo
+        ? graphRef.current.nodes.find((node) => node.id === directTo)
+        : undefined;
+      const directIsValid = Boolean(
+        directNode &&
+        directPort &&
+        directNode.id !== drag.from &&
+        nodeCanConnectToPort(
+          graphRef.current.nodes.find((node) => node.id === drag.from)?.kind ??
+            "note",
+          directPort,
+        ),
+      );
+      const to = directIsValid ? directTo : snapped?.nodeId;
+      const toPort = directIsValid ? directPort : snapped?.port;
+      if (to && toPort) {
+        latestRef.current.onConnect(drag.from, to, toPort);
+      }
+      setConnecting(null);
+    }
+    interactionRectRef.current = null;
+  }, []);
+
+  /** 取消（窗口失焦、pointercancel）：不完成连线。 */
+  const cancelDrag = useCallback(() => {
+    dragRef.current = null;
+    interactionRectRef.current = null;
+    latestRef.current.onInteractionEnd();
+    setPanning(false);
+    setConnecting(null);
+    setSelectionMarquee(null);
+  }, []);
+
+  // ─── 鼠标：window 级监听 + rAF 节流（触屏合成事件在这里被过滤） ───
+  useEffect(() => {
     const cancelScheduledMove = () => {
       if (mouseMoveFrameRef.current !== null) {
         window.cancelAnimationFrame(mouseMoveFrameRef.current);
@@ -1044,10 +1205,11 @@ export function NodeCanvas({
       mouseMoveFrameRef.current = null;
       const pending = pendingMouseMoveRef.current;
       pendingMouseMoveRef.current = null;
-      if (pending) applyMouseMove(pending.clientX, pending.clientY);
+      if (pending) applyDragMove(pending.clientX, pending.clientY);
     };
     const handleMove = (event: MouseEvent) => {
       if (!dragRef.current) return;
+      if (isSyntheticMouse(event)) return;
       pendingMouseMoveRef.current = {
         clientX: event.clientX,
         clientY: event.clientY,
@@ -1060,63 +1222,20 @@ export function NodeCanvas({
 
     const handleUp = (event: MouseEvent) => {
       if (!dragRef.current) return;
+      if (isSyntheticMouse(event)) return;
       pendingMouseMoveRef.current = {
         clientX: event.clientX,
         clientY: event.clientY,
       };
       cancelScheduledMove();
       flushMouseMove();
-      const drag = dragRef.current;
-      if (!drag) return;
-      dragRef.current = null;
-      latestRef.current.onInteractionEnd();
-      setPanning(false);
-      if (drag.type === "marquee") setSelectionMarquee(null);
-      if (drag.type === "connect") {
-        const hit = document
-          .elementFromPoint(event.clientX, event.clientY)
-          ?.closest("[data-in-port-node]");
-        const directTo = hit?.getAttribute("data-in-port-node");
-        const directPort = hit?.getAttribute(
-          "data-in-port-key",
-        ) as InputPort | null;
-        const snapped = latestRef.current.findInputPortAtPoint(
-          event.clientX,
-          event.clientY,
-          drag.from,
-        );
-        const directNode = directTo
-          ? graphRef.current.nodes.find((node) => node.id === directTo)
-          : undefined;
-        const directIsValid = Boolean(
-          directNode &&
-          directPort &&
-          directNode.id !== drag.from &&
-          nodeCanConnectToPort(
-            graphRef.current.nodes.find((node) => node.id === drag.from)
-              ?.kind ?? "note",
-            directPort,
-          ),
-        );
-        const to = directIsValid ? directTo : snapped?.nodeId;
-        const toPort = directIsValid ? directPort : snapped?.port;
-        if (to && toPort) {
-          latestRef.current.onConnect(drag.from, to, toPort);
-        }
-        setConnecting(null);
-      }
-      interactionRectRef.current = null;
+      completeDrag(event.clientX, event.clientY);
     };
 
     const handleBlur = () => {
       cancelScheduledMove();
       pendingMouseMoveRef.current = null;
-      dragRef.current = null;
-      interactionRectRef.current = null;
-      latestRef.current.onInteractionEnd();
-      setPanning(false);
-      setConnecting(null);
-      setSelectionMarquee(null);
+      cancelDrag();
     };
 
     window.addEventListener("mousemove", handleMove);
@@ -1130,22 +1249,32 @@ export function NodeCanvas({
       window.removeEventListener("mouseup", handleUp);
       window.removeEventListener("blur", handleBlur);
     };
-  }, []);
+  }, [applyDragMove, cancelDrag, completeDrag, isSyntheticMouse]);
 
-  const startPan = useCallback((event: React.MouseEvent) => {
-    event.preventDefault();
+  const beginPanAt = useCallback((clientX: number, clientY: number) => {
     interactionRectRef.current = null;
     dragRef.current = {
       type: "pan",
-      startX: event.clientX,
-      startY: event.clientY,
+      startX: clientX,
+      startY: clientY,
       base: graphRef.current.viewport,
     };
     setPanning(true);
   }, []);
 
+  const startPan = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+      beginPanAt(event.clientX, event.clientY);
+    },
+    [beginPanAt],
+  );
+
   // ─── 空白处框选；中键始终平移，即使指针停在节点上 ───
   const handleCanvasMouseDown = (event: React.MouseEvent) => {
+    // 触屏交互后浏览器补发的合成鼠标事件：画布、节点、连线都不再处理，避免重复
+    if (isSyntheticMouse(event.nativeEvent)) return;
+    setCanvasMenu(null);
     if (event.button === 1) {
       startPan(event);
       return;
@@ -1186,9 +1315,45 @@ export function NodeCanvas({
     }
   };
 
+  const beginNodeDrag = useCallback(
+    (node: GraphNode, clientX: number, clientY: number) => {
+      const selectedIds = selectedNodeIdsRef.current;
+      interactionRectRef.current =
+        containerRef.current?.getBoundingClientRect() ?? null;
+      const origin = toWorld(clientX, clientY);
+      const ids = selectedIds.includes(node.id) ? selectedIds : [node.id];
+      if (!selectedIds.includes(node.id)) setSelectedNodeIds([node.id]);
+      const idSet = new Set(ids);
+      const offsets = Object.fromEntries(
+        graphRef.current.nodes
+          .filter((candidate) => idSet.has(candidate.id))
+          .map((candidate) => [
+            candidate.id,
+            { x: origin.x - candidate.x, y: origin.y - candidate.y },
+          ]),
+      );
+      dragRef.current = { type: "node", ids, offsets };
+    },
+    [toWorld],
+  );
+
+  const beginConnect = useCallback(
+    (node: GraphNode, clientX: number, clientY: number) => {
+      interactionRectRef.current =
+        containerRef.current?.getBoundingClientRect() ?? null;
+      dragRef.current = { type: "connect", from: node.id };
+      setConnecting({
+        from: node.id,
+        cursor: toWorld(clientX, clientY),
+      });
+    },
+    [toWorld],
+  );
+
   // ─── 节点拖拽（整张卡片，除表单控件与端口） ───
   const handleNodeMouseDown = useCallback(
     (event: React.MouseEvent, node: GraphNode) => {
+      if (isSyntheticMouse(event.nativeEvent)) return;
       if (event.button === 1) {
         event.stopPropagation();
         startPan(event);
@@ -1218,41 +1383,359 @@ export function NodeCanvas({
         return;
       }
       event.preventDefault();
-      interactionRectRef.current =
-        containerRef.current?.getBoundingClientRect() ?? null;
-      const origin = toWorld(event.clientX, event.clientY);
-      const ids = selectedIds.includes(node.id) ? selectedIds : [node.id];
-      if (!selectedIds.includes(node.id)) setSelectedNodeIds([node.id]);
-      const idSet = new Set(ids);
-      const offsets = Object.fromEntries(
-        graphRef.current.nodes
-          .filter((candidate) => idSet.has(candidate.id))
-          .map((candidate) => [
-            candidate.id,
-            { x: origin.x - candidate.x, y: origin.y - candidate.y },
-          ]),
-      );
-      dragRef.current = { type: "node", ids, offsets };
+      beginNodeDrag(node, event.clientX, event.clientY);
     },
-    [startPan, toWorld],
+    [beginNodeDrag, isSyntheticMouse, startPan],
   );
 
   // ─── 连线：从输出端口拖出 ───
   const handleConnectStart = useCallback(
     (event: React.MouseEvent, node: GraphNode) => {
+      if (isSyntheticMouse(event.nativeEvent)) return;
       if (event.button !== 0) return;
       event.stopPropagation();
       event.preventDefault();
-      interactionRectRef.current =
-        containerRef.current?.getBoundingClientRect() ?? null;
-      dragRef.current = { type: "connect", from: node.id };
-      setConnecting({
-        from: node.id,
-        cursor: toWorld(event.clientX, event.clientY),
-      });
+      beginConnect(node, event.clientX, event.clientY);
     },
-    [toWorld],
+    [beginConnect, isSyntheticMouse],
   );
+
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearLongPressTimer, [clearLongPressTimer]);
+
+  /** 长按空白处 / 右键：在画布坐标系里打开画布菜单。 */
+  const openCanvasMenu = useCallback((clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const left = Math.min(
+      Math.max(8, clientX - rect.left),
+      Math.max(8, rect.width - 184),
+    );
+    const top = Math.min(
+      Math.max(8, clientY - rect.top),
+      Math.max(8, rect.height - 200),
+    );
+    setCanvasMenu({ x: left, y: top });
+  }, []);
+
+  const selectAllNodes = () => {
+    const ids = nodesRef.current.map((node) => node.id);
+    setSelectedNodeIds(ids);
+    setSelection(ids.length ? { kind: "node", id: ids.at(-1)! } : null);
+    setCanvasMenu(null);
+  };
+
+  const zoomAtCenter = (factor: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    const current = graphRef.current.viewport;
+    const zoom = clampZoom(current.zoom * factor);
+    if (!rect) {
+      onViewportChange({ ...current, zoom });
+      return;
+    }
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const scale = zoom / current.zoom;
+    onViewportChange({
+      zoom,
+      x: cx - (cx - current.x) * scale,
+      y: cy - (cy - current.y) * scale,
+    });
+  };
+
+  // ─── 触屏/触控笔：单指平移与拖节点、双指缩放、端口拖线、轻点、长按 ───
+  // 鼠标事件保持上面的原流程；这里只处理 pointerType 为 touch/pen 的指针，
+  // 并且用 isSyntheticMouse 屏蔽触屏后浏览器补发的 mousedown/mouseup。
+  const handleTouchPointerDown = (
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (!isTouchPointerType(event.pointerType)) return;
+    if (event.button > 0) return;
+    const state = touchRef.current;
+    lastTouchAtRef.current = Date.now();
+    if (state.mode === "idle" && !state.pointers.has(event.pointerId)) {
+      // 上一轮手势已结束（可能漏了 pointerup），清掉残留指针与拖拽
+      state.pointers.clear();
+      if (dragRef.current) cancelDrag();
+    }
+    state.pointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+
+    // 第二根手指落下：结束单指拖拽，转为以两指中点为中心的缩放 + 平移
+    if (state.pointers.size === 2) {
+      clearLongPressTimer();
+      if (dragRef.current) {
+        if (dragRef.current.type === "connect") {
+          dragRef.current = null;
+          setConnecting(null);
+          interactionRectRef.current = null;
+        } else {
+          completeDrag(event.clientX, event.clientY);
+        }
+      }
+      const [first, second] = Array.from(state.pointers.values());
+      const rect = containerRef.current?.getBoundingClientRect();
+      const base = graphRef.current.viewport;
+      state.mode = "pinch";
+      state.dragging = false;
+      state.moved = true;
+      state.nodeId = null;
+      state.pinch = {
+        distance: Math.max(
+          1,
+          Math.hypot(second.x - first.x, second.y - first.y),
+        ),
+        midX: (first.x + second.x) / 2 - (rect?.left ?? 0),
+        midY: (first.y + second.y) / 2 - (rect?.top ?? 0),
+        left: rect?.left ?? 0,
+        top: rect?.top ?? 0,
+        base,
+      };
+      return;
+    }
+    if (state.pointers.size > 2) return;
+
+    // 单指新手势
+    clearLongPressTimer();
+    state.mode = "blank";
+    state.dragging = false;
+    state.moved = false;
+    state.longPressFired = false;
+    state.nodeId = null;
+    state.pinch = null;
+    state.startX = event.clientX;
+    state.startY = event.clientY;
+    setCanvasMenu(null);
+
+    const target = event.target as Element | null;
+    const outPort = target?.closest("[data-out-port-node]");
+    const nodeElement = target?.closest("[data-node-id]");
+    const control = target?.closest(
+      "input, textarea, select, option, button, summary, a, [contenteditable='true'], [data-in-port-node], [data-canvas-floating]",
+    );
+
+    if (outPort) {
+      const outNodeId = outPort.getAttribute("data-out-port-node");
+      const node = outNodeId
+        ? graphRef.current.nodes.find((item) => item.id === outNodeId)
+        : undefined;
+      if (node) {
+        event.preventDefault();
+        state.mode = "connect";
+        beginConnect(node, event.clientX, event.clientY);
+        return;
+      }
+    }
+
+    if (control) {
+      // 输入框、按钮、端口等交给浏览器：保证触屏上能聚焦、输入和点击
+      state.mode = "idle";
+      return;
+    }
+
+    containerRef.current?.focus({ preventScroll: true });
+
+    if (tool === "hand" || spaceHeld) {
+      state.mode = "pan";
+      state.dragging = true;
+      beginPanAt(event.clientX, event.clientY);
+      return;
+    }
+
+    if (nodeElement) {
+      const nodeId = nodeElement.getAttribute("data-node-id");
+      const node = nodeId
+        ? graphRef.current.nodes.find((item) => item.id === nodeId)
+        : undefined;
+      if (node) {
+        state.mode = "node";
+        state.nodeId = node.id;
+        setSelection({ kind: "node", id: node.id });
+        setSelectedNodeIds((current) =>
+          current.includes(node.id) ? current : [node.id],
+        );
+        return;
+      }
+    }
+
+    // 空白处：轻点取消选择、拖动平移、长按打开画布菜单（触屏不做框选）
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      const current = touchRef.current;
+      if (current.mode !== "blank" || current.dragging || current.moved) return;
+      current.longPressFired = true;
+      openCanvasMenu(current.startX, current.startY);
+      if (typeof navigator.vibrate === "function") navigator.vibrate(10);
+    }, LONG_PRESS_MS);
+  };
+
+  const handleTouchPointerMove = useCallback(
+    (event: PointerEvent) => {
+      const state = touchRef.current;
+      if (!state.pointers.has(event.pointerId)) return;
+      // 只跳过鼠标；个环境 pointermove 的 pointerType 可能为空，这里不做严格判定
+      if (event.pointerType === "mouse") return;
+      lastTouchAtRef.current = Date.now();
+      state.pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+
+      if (state.mode === "pinch") {
+        const gesture = state.pinch;
+        if (!gesture) return;
+        const [first, second] = Array.from(state.pointers.values());
+        if (!first || !second) return;
+        const distance = Math.hypot(second.x - first.x, second.y - first.y);
+        const zoom = clampZoom(
+          gesture.base.zoom * (distance / gesture.distance),
+        );
+        const scale = zoom / gesture.base.zoom;
+        latestRef.current.onViewportChange({
+          zoom,
+          // 以两指中点为锚点缩放，同时跟随中点平移
+          x:
+            (first.x + second.x) / 2 -
+            gesture.left -
+            (gesture.midX - gesture.base.x) * scale,
+          y:
+            (first.y + second.y) / 2 -
+            gesture.top -
+            (gesture.midY - gesture.base.y) * scale,
+        });
+        return;
+      }
+
+      if (state.mode === "idle") return;
+      // 长按已经弹出菜单：保持不动直到松手，避免菜单下面同时在平移
+      if (state.longPressFired) return;
+
+      if (!state.dragging) {
+        const dx = event.clientX - state.startX;
+        const dy = event.clientY - state.startY;
+        if (Math.hypot(dx, dy) <= TOUCH_SLOP) return;
+        state.moved = true;
+        state.dragging = true;
+        clearLongPressTimer();
+        if (state.mode === "blank") {
+          // 触屏上空白处单指拖动 = 平移画布
+          beginPanAt(event.clientX, event.clientY);
+        } else if (state.mode === "node" && state.nodeId) {
+          const node = graphRef.current.nodes.find(
+            (item) => item.id === state.nodeId,
+          );
+          if (node) beginNodeDrag(node, state.startX, state.startY);
+        }
+      }
+
+      if (state.dragging || state.mode === "connect") {
+        applyDragMove(event.clientX, event.clientY);
+      }
+    },
+    [applyDragMove, beginNodeDrag, beginPanAt, clearLongPressTimer],
+  );
+
+  const handleTouchPointerUp = useCallback(
+    (event: PointerEvent) => {
+      const state = touchRef.current;
+      if (!state.pointers.has(event.pointerId)) return;
+      if (event.pointerType === "mouse") return;
+      lastTouchAtRef.current = Date.now();
+      state.pointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+      clearLongPressTimer();
+
+      if (state.mode === "pinch") {
+        state.pointers.delete(event.pointerId);
+        state.dragging = false;
+        if (state.pointers.size >= 2) return;
+        state.pinch = null;
+        if (state.pointers.size === 1) {
+          // 还剩一根手指：接着平移
+          const [remaining] = Array.from(state.pointers.values());
+          state.mode = "pan";
+          state.dragging = true;
+          beginPanAt(remaining.x, remaining.y);
+          return;
+        }
+        state.mode = "idle";
+        return;
+      }
+
+      const wasDragging = state.dragging;
+      state.pointers.delete(event.pointerId);
+      if (state.mode === "connect" || wasDragging) {
+        // 连线松手：completeDrag 里用 findInputPortAtPoint 吸附输入端口
+        applyDragMove(event.clientX, event.clientY);
+        completeDrag(event.clientX, event.clientY);
+      } else if (
+        state.mode === "blank" &&
+        !state.moved &&
+        !state.longPressFired
+      ) {
+        // 轻点空白 = 取消选择
+        setSelectedNodeIds([]);
+        setSelection(null);
+      }
+      state.mode = "idle";
+      state.dragging = false;
+      state.moved = false;
+      state.longPressFired = false;
+      state.nodeId = null;
+      state.pinch = null;
+    },
+    [applyDragMove, beginPanAt, clearLongPressTimer, completeDrag],
+  );
+
+  const handleTouchPointerCancel = useCallback(
+    (event: PointerEvent) => {
+      const state = touchRef.current;
+      if (!state.pointers.has(event.pointerId)) return;
+      state.pointers.delete(event.pointerId);
+      clearLongPressTimer();
+      if (state.mode === "pinch" && state.pointers.size >= 2) return;
+      if (state.mode === "pinch" && state.pointers.size === 1) {
+        const [remaining] = Array.from(state.pointers.values());
+        state.pinch = null;
+        state.mode = "pan";
+        state.dragging = true;
+        beginPanAt(remaining.x, remaining.y);
+        return;
+      }
+      if (dragRef.current) cancelDrag();
+      state.mode = "idle";
+      state.dragging = false;
+      state.moved = false;
+      state.longPressFired = false;
+      state.nodeId = null;
+      state.pinch = null;
+    },
+    [beginPanAt, cancelDrag, clearLongPressTimer],
+  );
+
+  useEffect(() => {
+    const move = (event: PointerEvent) => handleTouchPointerMove(event);
+    const up = (event: PointerEvent) => handleTouchPointerUp(event);
+    const cancel = (event: PointerEvent) => handleTouchPointerCancel(event);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [handleTouchPointerCancel, handleTouchPointerMove, handleTouchPointerUp]);
 
   const hasDraggedFiles = (event: React.DragEvent) =>
     Array.from(event.dataTransfer.types).includes("Files");
@@ -1370,6 +1853,20 @@ export function NodeCanvas({
       tabIndex={0}
       aria-label="节点编辑区"
       onMouseDownCapture={(event) => {
+        // 触屏后浏览器补发的合成 mousedown：画布与节点都不再走鼠标流程，
+        // 只保留输入框/按钮等控件的原生聚焦与点击。
+        if (isSyntheticMouse(event.nativeEvent)) {
+          const pressed = event.target as HTMLElement;
+          if (
+            !pressed.closest(
+              "input, textarea, select, button, a, [contenteditable='true']",
+            )
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          return;
+        }
         const target = event.target as HTMLElement;
         if (
           !target.closest(
@@ -1385,7 +1882,19 @@ export function NodeCanvas({
           startPan(event);
         }
       }}
+      onPointerDown={handleTouchPointerDown}
       onMouseDown={handleCanvasMouseDown}
+      onContextMenu={(event) => {
+        const target = event.target as HTMLElement;
+        if (
+          target.closest("input, textarea, select, [contenteditable='true']")
+        ) {
+          return;
+        }
+        // 画布内不弹系统菜单：右键与长按共用同一个画布菜单
+        event.preventDefault();
+        openCanvasMenu(event.clientX, event.clientY);
+      }}
       onAuxClick={(event) => {
         if (event.button === 1) event.preventDefault();
       }}
@@ -1410,6 +1919,8 @@ export function NodeCanvas({
           "radial-gradient(circle, rgb(var(--border) / 0.8) 1px, transparent 1px)",
         backgroundSize: `${24 * viewport.zoom}px ${24 * viewport.zoom}px`,
         backgroundPosition: `${viewport.x}px ${viewport.y}px`,
+        // 触屏长按不弹系统选词/系统菜单，统一由画布手势处理
+        WebkitTouchCallout: "none",
       }}
     >
       <div
@@ -1471,6 +1982,7 @@ export function NodeCanvas({
             active={selection?.kind === "node" && selection.id === node.id}
             connecting={connecting?.from === node.id}
             zoom={viewport.zoom}
+            portHitSize={portHitSize}
             referenceOrder={relations.referenceOrders.get(node.id) ?? 0}
             modelSource={relations.modelSources.get(node.id)}
             modelConnected={relations.connectedPorts.has(`${node.id}:model`)}
@@ -1490,6 +2002,7 @@ export function NodeCanvas({
               key={node.id}
               node={node}
               zoom={viewport.zoom}
+              portHitSize={portHitSize}
               connectingFromId={connecting?.from ?? null}
               connectingFromKind={connectingFrom?.kind ?? null}
             />
@@ -1510,6 +2023,7 @@ export function NodeCanvas({
 
       {selectedNodeIds.length > 0 ? (
         <div
+          data-canvas-floating
           onMouseDown={(event) => event.stopPropagation()}
           className="absolute bottom-28 left-1/2 z-40 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs shadow-[var(--shadow-md)]"
         >
@@ -1553,6 +2067,7 @@ export function NodeCanvas({
 
       {selectedEdge ? (
         <div
+          data-canvas-floating
           onMouseDown={(event) => event.stopPropagation()}
           className="absolute bottom-28 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-md border border-brand/40 bg-surface px-3 py-2 text-xs shadow-[var(--shadow-md)]"
         >
@@ -1587,6 +2102,81 @@ export function NodeCanvas({
             <ImagePlus size={16} className="text-brand" />
             添加参考图
           </div>
+        </div>
+      ) : null}
+
+      {canvasMenu ? (
+        <div
+          role="menu"
+          aria-label="画布菜单"
+          className="absolute z-50 w-44 overflow-hidden rounded-md border border-border bg-surface py-1 text-xs shadow-[var(--shadow-md)]"
+          style={{ left: canvasMenu.x, top: canvasMenu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={selectAllNodes}
+            className={CANVAS_MENU_ITEM_CLASS}
+          >
+            全选节点
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={selectedNodeIds.length === 0}
+            onClick={() => {
+              const copied = onDuplicateNodes(selectedNodeIds);
+              if (copied?.length) {
+                setSelectedNodeIds(copied);
+                setSelection({ kind: "node", id: copied.at(-1)! });
+              }
+              setCanvasMenu(null);
+            }}
+            className={CANVAS_MENU_ITEM_CLASS}
+          >
+            复制所选节点
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={selectedNodeIds.length === 0}
+            onClick={() => {
+              onRemoveNodes(selectedNodeIds);
+              setSelectedNodeIds([]);
+              setSelection(null);
+              setCanvasMenu(null);
+            }}
+            className={CANVAS_MENU_ITEM_CLASS}
+          >
+            删除所选节点
+          </button>
+          <div className="my-1 h-px bg-border" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              zoomAtCenter(1 / graphRef.current.viewport.zoom);
+              setCanvasMenu(null);
+            }}
+            className={CANVAS_MENU_ITEM_CLASS}
+          >
+            重置缩放为 100%
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setSelectedNodeIds([]);
+              setSelection(null);
+              setCanvasMenu(null);
+            }}
+            className={CANVAS_MENU_ITEM_CLASS}
+          >
+            取消选择
+          </button>
         </div>
       ) : null}
     </div>

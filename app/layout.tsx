@@ -22,6 +22,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // resizes-content: the soft keyboard shrinks the layout viewport, so
+  // 100dvh-based shells (工作台输入区、弹窗) stay above the keyboard instead of
+  // being covered by it on Android/Chrome.
+  interactiveWidget: "resizes-content",
 };
 
 export const dynamic = "force-dynamic";

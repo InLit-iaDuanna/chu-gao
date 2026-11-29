@@ -127,6 +127,9 @@ export function TalkReply({
     const base = mode === "dialogue" ? startedAt : now;
     const times = bubbleSchedule(bubbles, TALK_PACING[mode], typedChars(prompt));
     // A slow model pushes everything back, but bubbles keep their spacing.
+    // The model's own latency is part of the wait: a reply that arrives after
+    // its planned time has nothing left to wait for, so the first bubble
+    // lands at once instead of adding a human pause on top of a slow answer.
     let previous = now;
     const timers = times.map((time, index) => {
       const at = Math.max(
