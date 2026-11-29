@@ -86,6 +86,8 @@ export interface ModelCapabilities {
 export interface ModelDefinition {
   id: string;
   selectorId?: string;
+  /** Model name sent to the upstream gateway when it differs from `id`. */
+  upstreamModel?: string;
   displayName: string;
   vendor: string;
   protocol: ProtocolName;

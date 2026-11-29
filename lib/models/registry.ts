@@ -43,16 +43,18 @@ export const MODELS: Record<string, ModelDefinition> = {
   "nano-banana-2-512": {
     id: "nano-banana-2-512",
     selectorId: "nano-banana",
+    // 网关上的 Gemini 3.1 Flash Image；id 保持不变，历史作品与定价行继续可用。
+    upstreamModel: "gemini-3.1-flash-image",
     displayName: "Nano Banana 2",
     vendor: "Google",
     protocol: "gemini-image",
     capabilities: {
-      sizes: ["auto", "1024x1024", "1536x1024", "1024x1536"],
+      sizes: [...IMAGE_SIZE_OPTIONS],
       responseFormats: [...RESPONSE_FORMAT_OPTIONS],
-      resolutions: ["1K"],
+      resolutions: ["1K", "2K", "4K"],
       qualities: ["auto"],
       supportsReferenceImage: true,
-      maxReferenceImages: 4,
+      maxReferenceImages: 8,
       supportsNegativePrompt: false,
       supportsSeed: false,
       maxN: 1,
@@ -68,8 +70,11 @@ export const MODELS: Record<string, ModelDefinition> = {
       background: "auto",
     },
     costAxis: "resolution",
+    // 线上以 ModelPricing 为准；兜底比 Image 2.6 各档贵 1 积分。
     costTable: {
-      "1K": 2,
+      "1K": 9,
+      "2K": 11,
+      "4K": 17,
     },
     tagline: "风格自然，长于氛围、人物与材质。",
   },

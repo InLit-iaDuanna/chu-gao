@@ -53,7 +53,7 @@ import {
 } from "./opus-config";
 import { getChatCatalog } from "./chat-models";
 import { getChatProfile } from "./chat-profiles";
-import { OPUS_MODEL_ID, REASONING_EFFORTS, ASTRA_MODEL_ID, LUNA_MODEL_ID, SOL_MODEL_ID, scaleChatPricing } from "./chat-model-options";
+import { OPUS_MODEL_ID, KIRO_FABLE_MODEL_ID, REASONING_EFFORTS, ASTRA_MODEL_ID, LUNA_MODEL_ID, SOL_MODEL_ID, scaleChatPricing } from "./chat-model-options";
 import { SYSTEM_CONFIG_DEFAULT_ROWS } from "./system-config";
 import { GET, PATCH } from "@/app/api/admin/integrations/opus/route";
 
@@ -139,10 +139,23 @@ describe("private Opus configuration and public catalog", () => {
         id: OPUS_MODEL_ID,
         pricing: { ...OPUS_DEFAULT_PRICING, input: 120 },
         reasoningEfforts: [...REASONING_EFFORTS],
+        displayName: "Opus 5.5 (Kiro)",
         // The application runs search for Opus; the relay has none.
         supportsWebSearch: true,
       }),
+      // Fable 5.2 rides the same Kiro route at 2.5× the Opus card.
+      expect.objectContaining({
+        id: KIRO_FABLE_MODEL_ID,
+        displayName: "Fable 5.2 (Kiro)",
+        multiplier: 2.5,
+        pricing: scaleChatPricing({ ...OPUS_DEFAULT_PRICING, input: 120 }, 2.5),
+      }),
     ]);
+    expect(await getChatProfile(KIRO_FABLE_MODEL_ID)).toMatchObject({
+      model: "claude-fable-5-2",
+      transport: "anthropic_messages_sse",
+      tokenPricing: { pricing: { input: 300 } },
+    });
     expect(JSON.stringify(catalog)).not.toMatch(
       /synthetic-key|encrypted-fixture|https?:|baseUrl|apiKey/,
     );
@@ -192,14 +205,14 @@ describe("private Opus configuration and public catalog", () => {
         }),
         expect.objectContaining({
           id: SOL_MODEL_ID,
-          displayName: "GPT-6.2 Sol",
+          displayName: "GPT-6.2 Sol (Codex)",
           multiplier: 0.8,
           pricing: scaleChatPricing(OPUS_DEFAULT_PRICING, 0.8),
           credits: 0,
         }),
         expect.objectContaining({
           id: ASTRA_MODEL_ID,
-          displayName: "GPT-6.2 Astra",
+          displayName: "GPT-6.2 Astra (Codex)",
           multiplier: 4,
           pricing: scaleChatPricing(OPUS_DEFAULT_PRICING, 4),
           credits: 0,

@@ -9,6 +9,9 @@ import {
   OPUS_MODEL_ID,
   PREMIUM_OPUS_MODEL_ID,
   FABLE_MODEL_ID,
+  KIRO_FABLE_MODEL_ID,
+  CHAT_MODEL_MULTIPLIERS,
+  scaleChatPricing,
   GEMINI_ARGON_MODEL_ID,
   GEMINI_CARBON_MODEL_ID,
   GEMINI_HYDROGEN_MODEL_ID,
@@ -31,10 +34,11 @@ export async function getChatCatalog() {
   // Every price is shown relative to the Opus 5.5 rate card.
   const base: ChatTokenPricing = opus.pricing;
   const models: ChatModelOption[] = [];
-  if (opus.enabled && opus.apiKey)
+  // 同一模型有多个渠道时，名称后的括号标明来源：Kiro 低价、CC、Codex。
+  if (opus.enabled && opus.apiKey) {
     models.push({
       id: OPUS_MODEL_ID,
-      displayName: "Opus 5.5",
+      displayName: "Opus 5.5 (Kiro)",
       family: "Claude",
       reasoningEfforts: [...REASONING_EFFORTS],
       defaultReasoningEffort: "low",
@@ -46,10 +50,26 @@ export async function getChatCatalog() {
       supportsWebSearch: true,
       supportsDurableTurns: true,
     });
+    const kiroFableMultiplier = CHAT_MODEL_MULTIPLIERS[KIRO_FABLE_MODEL_ID] ?? 2.5;
+    models.push({
+      id: KIRO_FABLE_MODEL_ID,
+      displayName: "Fable 5.2 (Kiro)",
+      family: "Claude",
+      reasoningEfforts: [...REASONING_EFFORTS],
+      defaultReasoningEffort: "low",
+      credits: 0,
+      pricing: scaleChatPricing(opus.pricing, kiroFableMultiplier),
+      multiplier: kiroFableMultiplier,
+      supportsVision: true,
+      maxReferenceImages: 8,
+      supportsWebSearch: true,
+      supportsDurableTurns: true,
+    });
+  }
   if (premium.enabled && premium.apiKey) {
     models.push({
       id: PREMIUM_OPUS_MODEL_ID,
-      displayName: "Opus 5.5 高价",
+      displayName: "Opus 5.5 (CC)",
       family: "Claude",
       reasoningEfforts: [...REASONING_EFFORTS],
       defaultReasoningEffort: "low",
@@ -63,7 +83,7 @@ export async function getChatCatalog() {
     });
     models.push({
       id: FABLE_MODEL_ID,
-      displayName: "Fable 5.2",
+      displayName: "Fable 5.2 (CC)",
       family: "Claude",
       reasoningEfforts: [...REASONING_EFFORTS],
       defaultReasoningEffort: "low",
@@ -134,8 +154,8 @@ export async function getChatCatalog() {
     }
   }
   for (const [id, displayName, config] of [
-    [SOL_MODEL_ID, "GPT-6.2 Sol", sol],
-    [ASTRA_MODEL_ID, "GPT-6.2 Astra", astra],
+    [SOL_MODEL_ID, "GPT-6.2 Sol (Codex)", sol],
+    [ASTRA_MODEL_ID, "GPT-6.2 Astra (Codex)", astra],
   ] as const)
     if (config.enabled && config.apiKey)
       models.push({

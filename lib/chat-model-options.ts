@@ -8,6 +8,10 @@ export const OPUS_MODEL_ID = "claude-opus-5-5";
 // the existing lower-cost Opus route without exposing provider channels.
 export const PREMIUM_OPUS_MODEL_ID = "claude-opus-5-5-premium";
 export const FABLE_MODEL_ID = "claude-fable-5-2";
+/** Fable 5.2 on the low-cost Kiro route (the Opus 5.5 gateway and key). */
+export const KIRO_FABLE_MODEL_ID = "claude-fable-5-2-kiro";
+/** Upstream model name the Kiro gateway expects for Fable. */
+export const KIRO_FABLE_UPSTREAM_MODEL = "claude-fable-5-2";
 export const GEMINI_ARGON_MODEL_ID = "gemini-4-argon";
 export const GEMINI_CARBON_MODEL_ID = "gemini-4-carbon";
 export const GEMINI_HYDROGEN_MODEL_ID = "gemini-4-hydrogen";
@@ -45,6 +49,7 @@ export const CHAT_MODEL_IDS = [
   SOL_MODEL_ID,
   ASTRA_MODEL_ID,
   OPUS_MODEL_ID,
+  KIRO_FABLE_MODEL_ID,
   PREMIUM_OPUS_MODEL_ID,
   FABLE_MODEL_ID,
   ...GEMINI_MODEL_IDS,
@@ -88,6 +93,7 @@ export function isTokenPricedChatModel(modelId: string): boolean {
     modelId === ASTRA_MODEL_ID ||
     modelId === LEGACY_SOL_MODEL_ID ||
     modelId === OPUS_MODEL_ID ||
+    modelId === KIRO_FABLE_MODEL_ID ||
     modelId === PREMIUM_OPUS_MODEL_ID ||
     modelId === FABLE_MODEL_ID ||
     isGeminiModelId(modelId)
@@ -126,6 +132,7 @@ export const CHAT_PRICE_BASE_MODEL_ID = OPUS_MODEL_ID;
 
 export const CHAT_MODEL_MULTIPLIERS: Readonly<Record<string, number>> = {
   [OPUS_MODEL_ID]: 1,
+  [KIRO_FABLE_MODEL_ID]: 2.5,
   [SOL_MODEL_ID]: 0.8,
   [ASTRA_MODEL_ID]: 4,
 };

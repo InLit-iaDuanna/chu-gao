@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from "@/lib/http";
 import { generationFetchRetry } from "@/lib/providers/single-submit";
 import type { InternalRequest } from "@/lib/models/types";
+import { getModel } from "@/lib/models/registry";
 import { providerError } from "@/lib/providers/diagnostics";
 import { providerRequestTimeoutMs } from "@/lib/providers/config";
 import type {
@@ -53,7 +54,14 @@ export class GeminiImageAdapter implements ProviderAdapter {
       });
     }
 
-    const endpoint = this.endpointForModel(req.modelId);
+    const endpoint = this.endpointForModel(
+      getModel(req.modelId)?.upstreamModel ?? req.modelId,
+    );
+    // size=auto 时不指定比例，交给模型按参考图/提示词决定。
+    const imageConfig: { aspectRatio?: string; imageSize?: string } = {
+      imageSize: req.resolution,
+    };
+    if (req.size !== "auto") imageConfig.aspectRatio = req.aspectRatio;
     const response = await fetchWithTimeout(endpoint, {
       method: "POST",
       signal,
@@ -72,9 +80,7 @@ export class GeminiImageAdapter implements ProviderAdapter {
         ],
         generationConfig: {
           responseModalities: ["TEXT", "IMAGE"],
-          imageConfig: {
-            aspectRatio: req.aspectRatio,
-          },
+          imageConfig,
         },
       }),
     });
