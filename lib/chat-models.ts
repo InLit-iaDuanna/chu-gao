@@ -16,7 +16,6 @@ import {
   GEMINI_CARBON_MODEL_ID,
   GEMINI_HYDROGEN_MODEL_ID,
   GEMINI_NEON_MODEL_ID,
-  GEMINI_EFFORT_MODEL_IDS,
   GEMINI_REASONING_EFFORTS,
   REASONING_EFFORTS,
   chatPriceMultiplier,
@@ -122,13 +121,14 @@ export async function getChatCatalog() {
       [GEMINI_CARBON_MODEL_ID, "Gemini 4 Carbon"],
     ] as const) {
       const multiplier = CHAT_MODEL_MULTIPLIERS[id] ?? 1;
-      const efforts = GEMINI_EFFORT_MODEL_IDS.includes(id);
+      // Argon/Carbon use -low/-medium/-high model ids; Hydrogen/Neon take
+      // reasoning.effort directly (verified: high writes far more than low).
       models.push({
         id,
         displayName,
         family: "Gemini 4",
-        reasoningEfforts: efforts ? [...GEMINI_REASONING_EFFORTS] : [],
-        ...(efforts ? { defaultReasoningEffort: "medium" as const } : {}),
+        reasoningEfforts: [...GEMINI_REASONING_EFFORTS],
+        defaultReasoningEffort: "medium",
         credits: 0,
         pricing: scaleChatPricing(base, multiplier),
         multiplier,

@@ -20,7 +20,6 @@ import {
   CHAT_MODEL_MULTIPLIERS,
   scaleChatPricing,
   GEMINI_MODEL_IDS,
-  GEMINI_EFFORT_MODEL_IDS,
   PREMIUM_OPUS_MODEL_ID,
   REASONING_EFFORTS,
   GEMINI_REASONING_EFFORTS,
@@ -104,9 +103,7 @@ async function getGeminiProfile(modelId: string) {
       maxOutputTokens: OPUS_MAX_OUTPUT_TOKENS,
     } satisfies ChatTokenPricingSnapshot,
     transport: "responses_sse" as const,
-    efforts: (GEMINI_EFFORT_MODEL_IDS.includes(modelId)
-      ? GEMINI_REASONING_EFFORTS
-      : []) as readonly string[],
+    efforts: GEMINI_REASONING_EFFORTS as readonly string[],
     vision: true,
     webSearch: false,
   };

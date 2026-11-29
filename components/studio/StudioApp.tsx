@@ -1235,8 +1235,12 @@ export function StudioApp({
     window.history.replaceState(window.history.state, "", url);
   }, [activeId]);
 
+  // 对谈 / 倾听: a reply in flight must not freeze the page. Switching threads
+  // or starting a new one already aborts the client stream cleanly.
+  const talkReplyOnly =
+    busy && mode === "chat" && conversationMode !== "detail";
   const locked =
-    busy ||
+    (busy && !talkReplyOnly) ||
     imageRoutingChecking ||
     chatCompacting ||
     planning ||
