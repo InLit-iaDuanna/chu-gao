@@ -20,6 +20,7 @@ import {
   CHAT_MODEL_MULTIPLIERS,
   scaleChatPricing,
   GEMINI_MODEL_IDS,
+  GEMINI_EFFORT_MODEL_IDS,
   PREMIUM_OPUS_MODEL_ID,
   REASONING_EFFORTS,
   GEMINI_REASONING_EFFORTS,
@@ -83,18 +84,29 @@ async function getPremiumProfile(modelId: string) {
 }
 
 async function getGeminiProfile(modelId: string) {
-  const config = await getGeminiConfig(modelId);
+  const [config, opus] = await Promise.all([
+    getGeminiConfig(modelId),
+    getOpusConfig(),
+  ]);
+  // 与目录一致：Opus 5.5 价格卡 × 模型倍数。
+  const pricing = scaleChatPricing(
+    opus.pricing,
+    CHAT_MODEL_MULTIPLIERS[modelId] ?? 1,
+  );
   return {
     ...config,
+    pricing,
     credits: 0,
     tokenPricing: {
       version: 1,
-      pricing: config.pricing,
+      pricing,
       maxInputTokens: OPUS_MAX_INPUT_TOKENS,
       maxOutputTokens: OPUS_MAX_OUTPUT_TOKENS,
     } satisfies ChatTokenPricingSnapshot,
     transport: "responses_sse" as const,
-    efforts: GEMINI_REASONING_EFFORTS as readonly string[],
+    efforts: (GEMINI_EFFORT_MODEL_IDS.includes(modelId)
+      ? GEMINI_REASONING_EFFORTS
+      : []) as readonly string[],
     vision: true,
     webSearch: false,
   };

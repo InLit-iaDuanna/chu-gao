@@ -15,11 +15,18 @@ export const KIRO_FABLE_UPSTREAM_MODEL = "claude-fable-5-2";
 export const GEMINI_ARGON_MODEL_ID = "gemini-4-argon";
 export const GEMINI_CARBON_MODEL_ID = "gemini-4-carbon";
 export const GEMINI_HYDROGEN_MODEL_ID = "gemini-4-hydrogen";
+export const GEMINI_NEON_MODEL_ID = "gemini-4-neon";
 export const GEMINI_MODEL_IDS = [
   GEMINI_ARGON_MODEL_ID,
   GEMINI_CARBON_MODEL_ID,
   GEMINI_HYDROGEN_MODEL_ID,
+  GEMINI_NEON_MODEL_ID,
 ] as const;
+/** Only these have -low/-medium/-high variants on the gateway. */
+export const GEMINI_EFFORT_MODEL_IDS: readonly string[] = [
+  GEMINI_ARGON_MODEL_ID,
+  GEMINI_CARBON_MODEL_ID,
+];
 export const PREMIUM_ANTHROPIC_MODEL_IDS = [
   PREMIUM_OPUS_MODEL_ID,
   FABLE_MODEL_ID,
@@ -78,7 +85,7 @@ export function geminiUpstreamModel(
   modelId: string,
   effort?: ReasoningEffort,
 ): string {
-  if (!isGeminiModelId(modelId)) return modelId;
+  if (!GEMINI_EFFORT_MODEL_IDS.includes(modelId)) return modelId;
   return effort &&
     GEMINI_REASONING_EFFORTS.includes(
       effort as (typeof GEMINI_REASONING_EFFORTS)[number],
@@ -133,6 +140,10 @@ export const CHAT_PRICE_BASE_MODEL_ID = OPUS_MODEL_ID;
 export const CHAT_MODEL_MULTIPLIERS: Readonly<Record<string, number>> = {
   [OPUS_MODEL_ID]: 1,
   [KIRO_FABLE_MODEL_ID]: 2.5,
+  [GEMINI_HYDROGEN_MODEL_ID]: 1,
+  [GEMINI_NEON_MODEL_ID]: 2,
+  [GEMINI_ARGON_MODEL_ID]: 4,
+  [GEMINI_CARBON_MODEL_ID]: 4,
   [SOL_MODEL_ID]: 0.8,
   [ASTRA_MODEL_ID]: 4,
 };

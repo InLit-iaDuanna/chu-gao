@@ -9,6 +9,7 @@ import {
   GEMINI_ARGON_MODEL_ID,
   GEMINI_CARBON_MODEL_ID,
   GEMINI_HYDROGEN_MODEL_ID,
+  GEMINI_NEON_MODEL_ID,
   KIRO_FABLE_MODEL_ID,
   PREMIUM_OPUS_MODEL_ID,
   SOL_MODEL_ID,
@@ -29,6 +30,7 @@ const profiles = [
   [GEMINI_ARGON_MODEL_ID, "Gemini 4 Argon"],
   [GEMINI_CARBON_MODEL_ID, "Gemini 4 Carbon"],
   [GEMINI_HYDROGEN_MODEL_ID, "Gemini 4 Hydrogen"],
+  [GEMINI_NEON_MODEL_ID, "Gemini 4 Neon"],
   [SOL_MODEL_ID, "GPT-6.2 Sol (Codex)"],
   [ASTRA_MODEL_ID, "GPT-6.2 Astra (Codex)"],
 ] as const;

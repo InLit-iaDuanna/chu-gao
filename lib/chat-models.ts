@@ -15,6 +15,8 @@ import {
   GEMINI_ARGON_MODEL_ID,
   GEMINI_CARBON_MODEL_ID,
   GEMINI_HYDROGEN_MODEL_ID,
+  GEMINI_NEON_MODEL_ID,
+  GEMINI_EFFORT_MODEL_IDS,
   GEMINI_REASONING_EFFORTS,
   REASONING_EFFORTS,
   chatPriceMultiplier,
@@ -112,40 +114,24 @@ export async function getChatCatalog() {
     });
   }
   if (gemini.enabled && gemini.apiKey) {
+    // 价格是 Opus 5.5 (Kiro) 价格卡的倍数：Hydrogen 1×、Neon 2×、Argon/Carbon 4×。
     for (const [id, displayName] of [
+      [GEMINI_HYDROGEN_MODEL_ID, "Gemini 4 Hydrogen"],
+      [GEMINI_NEON_MODEL_ID, "Gemini 4 Neon"],
       [GEMINI_ARGON_MODEL_ID, "Gemini 4 Argon"],
       [GEMINI_CARBON_MODEL_ID, "Gemini 4 Carbon"],
-      [GEMINI_HYDROGEN_MODEL_ID, "Gemini 4 Hydrogen"],
     ] as const) {
+      const multiplier = CHAT_MODEL_MULTIPLIERS[id] ?? 1;
+      const efforts = GEMINI_EFFORT_MODEL_IDS.includes(id);
       models.push({
         id,
         displayName,
         family: "Gemini 4",
-        reasoningEfforts: [...GEMINI_REASONING_EFFORTS],
-        defaultReasoningEffort: "medium",
+        reasoningEfforts: efforts ? [...GEMINI_REASONING_EFFORTS] : [],
+        ...(efforts ? { defaultReasoningEffort: "medium" as const } : {}),
         credits: 0,
-        pricing:
-          id === GEMINI_HYDROGEN_MODEL_ID
-            ? {
-                ...gemini.pricing,
-                input: gemini.pricing.input / 2,
-                output: gemini.pricing.output / 2,
-                cacheRead: gemini.pricing.cacheRead / 2,
-                cacheCreation: gemini.pricing.cacheCreation / 2,
-              }
-            : { ...gemini.pricing },
-        multiplier: chatPriceMultiplier(
-          id === GEMINI_HYDROGEN_MODEL_ID
-            ? {
-                type: "per_million_tokens",
-                input: gemini.pricing.input / 2,
-                output: gemini.pricing.output / 2,
-                cacheRead: gemini.pricing.cacheRead / 2,
-                cacheCreation: gemini.pricing.cacheCreation / 2,
-              }
-            : gemini.pricing,
-          base,
-        ),
+        pricing: scaleChatPricing(base, multiplier),
+        multiplier,
         supportsVision: true,
         maxReferenceImages: 8,
         supportsWebSearch: false,
