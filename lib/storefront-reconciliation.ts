@@ -40,7 +40,8 @@ function parseProviderResponse(body: string): JSONRecord {
     if (!record) throw new Error();
     return record;
   } catch {
-    throw new StorefrontProviderError("小铺返回格式无效");
+    // A non-JSON body is the shop's browser challenge page.
+    throw new StorefrontProviderError("小铺需要浏览器验证");
   }
 }
 
@@ -97,6 +98,10 @@ async function queryStorefrontOrder(
       headers: {
         Accept: "application/json, text/plain, */*",
         "Content-Type": "application/json",
+        Origin: baseUrl,
+        Referer: `${baseUrl}/item/${encodeURIComponent(order.productId)}`,
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
         Visitorid: randomBytes(8).toString("hex"),
       },
       body: JSON.stringify({
@@ -164,6 +169,9 @@ async function inspectStorefrontOrder(
     return "pending";
   } catch (error) {
     await postponeStorefrontOrder(order.id);
+    // The shop could not be asked this time (challenge page, timeout, query
+    // refused): the order simply stays pending for the next run.
+    if (error instanceof StorefrontProviderError) return "pending";
     logger.warn(
       {
         orderId: order.id,

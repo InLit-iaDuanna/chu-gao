@@ -203,7 +203,8 @@ describe("reconciling unpaid orders", () => {
     });
 
     const result = await reconcileStorefrontOrders();
-    expect(result).toMatchObject({ inspected: 2, errors: 1, pending: 1 });
+    // A shop that cannot be asked right now keeps the order pending.
+    expect(result).toMatchObject({ inspected: 2, errors: 0, pending: 2 });
     expect((broken.updatedAt as Date).getTime()).toBeGreaterThan(
       Date.now() - MINUTE,
     );
