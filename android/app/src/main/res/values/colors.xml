@@ -3,6 +3,9 @@
     <color name="brand_ink">#FF111827</color>
     <color name="brand_accent">#FF111827</color>
     <color name="window_background">#FFFAFAF9</color>
+    <!-- 与网页 styles/tokens.css 中 bg 变量一致 -->
+    <color name="web_dark_background">#FF0A0A0B</color>
+    <color name="web_light_background">#FFFAFAFA</color>
     <color name="splash_background">#FF111827</color>
     <color name="ic_launcher_background">#FF111827</color>
     <color name="chrome_toolbar">#FFFAFAF9</color>

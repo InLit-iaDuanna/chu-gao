@@ -77,6 +77,12 @@ class NativeBridge(
         when (method) {
             "app.info" -> replyOk(proxy, id, appInfo())
 
+            "app.setTheme" -> {
+                val dark = params.optBoolean("dark", true)
+                mainHandler.post { host.setWebTheme(dark) }
+                replyOk(proxy, id, JSONObject().put("dark", dark))
+            }
+
             "app.checkUpdate" -> launchJob(proxy, id) {
                 val manual = params.optBoolean("manual", false)
                 when (val result = host.checkForUpdate(manual)) {

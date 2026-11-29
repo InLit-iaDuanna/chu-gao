@@ -231,15 +231,41 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
         errorMessage = findViewById(R.id.error_message)
     }
 
+    /** 网页当前主题；null 表示还不知道，先跟系统。 */
+    private var webDark: Boolean? = null
+
+    override fun setWebTheme(dark: Boolean) {
+        if (webDark == dark) return
+        webDark = dark
+        applyThemeColors()
+    }
+
+    /** 老版网页不会主动告知主题：加载完读一次 html 上的 dark class。 */
+    private fun readWebTheme() {
+        webView?.evaluateJavascript(
+            "document.documentElement.classList.contains('dark')",
+        ) { value ->
+            when (value) {
+                "true" -> setWebTheme(true)
+                "false" -> setWebTheme(false)
+            }
+        }
+    }
+
     private fun applyThemeColors() {
-        val background = ContextCompat.getColor(this, R.color.window_background)
+        val night = webDark
+            ?: ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES)
+        // 与网页 --bg 同色，状态栏、导航栏和页面连成一片。
+        val background = ContextCompat.getColor(
+            this,
+            if (night) R.color.web_dark_background else R.color.web_light_background,
+        )
         rootView.setBackgroundColor(background)
         contentView.setBackgroundColor(background)
         errorView.setBackgroundColor(background)
         webView?.setBackgroundColor(background)
 
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
         @Suppress("DEPRECATION")
         run {
             window.statusBarColor = background
@@ -481,6 +507,7 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
     override fun onPageFinishedMain(url: String?) {
         progressBar.isVisible = false
         if (!mainFrameFailed) hideError()
+        readWebTheme()
         if (!homeLoaded) {
             homeLoaded = true
             scheduleStartupUpdateCheck()

@@ -11,6 +11,9 @@ interface BridgeHost {
 
     fun openExternal(url: String): Boolean
 
+    /** 网页主题（深/浅）变化时同步状态栏、导航栏和窗口底色。 */
+    fun setWebTheme(dark: Boolean)
+
     suspend fun checkForUpdate(manual: Boolean): UpdateCheckResult
 
     /** API 28 及以下写公共目录前的存储权限确认。 */
