@@ -17,6 +17,15 @@
 /* Geist (sans/mono) 由 next/font 在 app/layout.tsx 注入，
    暴露为 --font-geist-sans / --font-geist-mono。 */
 
+/* 安全区：APP 里由原生把系统栏、刘海的实际高度写成 --native-safe-*，
+   网页浏览器里退回 CSS env()。页面铺满整个屏幕，留白只加在内容上。 */
+:root {
+  --safe-top: var(--native-safe-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--native-safe-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--native-safe-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--native-safe-right, env(safe-area-inset-right, 0px));
+}
+
 @utility border-3 {
   border-width: 3px;
 }

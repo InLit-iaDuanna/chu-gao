@@ -17,7 +17,7 @@ export default async function SiteLayout({
 
   return (
     <div
-      className={`min-h-svh bg-background text-sm tracking-normal text-foreground ${isAuthenticated ? "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
+      className={`min-h-svh bg-background text-sm tracking-normal text-foreground ${isAuthenticated ? "pb-[calc(4rem+var(--safe-bottom))] md:pb-0" : ""}`}
     >
       <header className="sticky top-0 z-30 border-b border-border bg-surface">
         <div className="mx-auto flex min-h-12 max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1.5 sm:px-6">

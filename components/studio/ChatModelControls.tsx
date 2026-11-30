@@ -55,7 +55,9 @@ export function ChatModelPrice({
   className?: string;
 }) {
   if (!model) return null;
-  return <span className={cn("tabular-nums", className)}>{priceLine(model)}</span>;
+  return (
+    <span className={cn("tabular-nums", className)}>{priceLine(model)}</span>
+  );
 }
 
 const panel =
@@ -88,14 +90,15 @@ export function ChatModelControls({
     pinned ??
     efforts.find(
       (effort) => effort === (reasoningEffort ?? model?.defaultReasoningEffort),
-    ) ?? efforts[0];
+    ) ??
+    efforts[0];
   const defaultEffort =
     efforts.find((effort) => effort === model?.defaultReasoningEffort) ??
     efforts[0];
 
   return (
     <div
-      className="studio-model-container min-w-0 flex-1"
+      className="studio-model-container flex min-w-0 flex-1 items-center justify-end"
       aria-label="聊天模型设置"
     >
       <Menu.Root modal={false}>

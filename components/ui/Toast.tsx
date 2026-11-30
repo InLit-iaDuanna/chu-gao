@@ -164,7 +164,7 @@ export function ToastProvider({
     <ToastContext.Provider value={value}>
       {children}
       {/* Always-mounted live regions so screen-reader announcements fire reliably. */}
-      <div className="pointer-events-none fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[60] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 md:bottom-4 md:right-4 md:w-[min(360px,calc(100vw-32px))]">
+      <div className="pointer-events-none fixed bottom-[calc(4.5rem+var(--safe-bottom))] right-3 z-[60] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 md:bottom-4 md:right-4 md:w-[min(360px,calc(100vw-32px))]">
         <div
           role="alert"
           aria-live="assertive"

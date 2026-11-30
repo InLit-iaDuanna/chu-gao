@@ -637,7 +637,7 @@ export function ConversationPanel({
             ) : null}
           </div>
 
-          <div className="max-h-[55%] min-w-0 shrink-0 overflow-y-auto overscroll-contain border-t border-border px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="max-h-[55%] min-w-0 shrink-0 overflow-y-auto overscroll-contain border-t border-border px-3 pt-3 pb-[max(0.75rem,var(--safe-bottom))]">
             <ReferenceDropZone
               onFile={(file) => void referenceInput.upload(file)}
               onReference={referenceInput.add}
@@ -775,7 +775,7 @@ export function ConversationPanel({
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-3 pt-3 pb-[max(0.75rem,var(--safe-bottom))]">
             <Button
               variant="secondary"
               type="button"

@@ -53,7 +53,7 @@ export function LegalArticle({
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[760px] items-center gap-2 px-4 pb-2.5 pt-[calc(env(safe-area-inset-top)+10px)] sm:px-6">
+        <div className="mx-auto flex max-w-[760px] items-center gap-2 px-4 pb-2.5 pt-[calc(var(--safe-top)+10px)] sm:px-6">
           <Button
             type="button"
             variant="ghost"
@@ -68,7 +68,7 @@ export function LegalArticle({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[760px] px-4 pb-[calc(env(safe-area-inset-bottom)+56px)] pt-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[760px] px-4 pb-[calc(var(--safe-bottom)+56px)] pt-8 sm:px-6">
         <p className="eyebrow text-text-faint">Chūgǎo Studio</p>
         <h1 className="mt-3 text-[26px] font-semibold leading-[1.2] tracking-[-0.03em] sm:text-[32px]">
           {title}

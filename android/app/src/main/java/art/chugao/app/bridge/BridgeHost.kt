@@ -11,8 +11,11 @@ interface BridgeHost {
 
     fun openExternal(url: String): Boolean
 
-    /** 网页主题（深/浅）变化时同步状态栏、导航栏和窗口底色。 */
-    fun setWebTheme(dark: Boolean)
+    /**
+     * 网页主题（深/浅）变化时同步状态栏、导航栏和窗口底色。
+     * [background] 是网页的实际底色（ARGB），null 表示沿用上次读到的颜色。
+     */
+    fun setWebTheme(dark: Boolean, background: Int? = null)
 
     suspend fun checkForUpdate(manual: Boolean): UpdateCheckResult
 

@@ -79,7 +79,8 @@ class NativeBridge(
 
             "app.setTheme" -> {
                 val dark = params.optBoolean("dark", true)
-                mainHandler.post { host.setWebTheme(dark) }
+                val background = parseCssColor(params.optString("background"))
+                mainHandler.post { host.setWebTheme(dark, background) }
                 replyOk(proxy, id, JSONObject().put("dark", dark))
             }
 
@@ -219,6 +220,30 @@ class NativeBridge(
                 replyError(proxy, id, BridgeException.INTERNAL, e.message ?: "internal error")
             }
         }
+    }
+
+    /** "#1d1d1f" / "#1d1d1fff" / "rgb(29,29,31)" → ARGB，解析不出返回 null。 */
+    private fun parseCssColor(raw: String?): Int? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val rgb = if (value.startsWith("#")) {
+            val hex = value.removePrefix("#")
+            val expanded = if (hex.length == 3) hex.map { "$it$it" }.joinToString("") else hex
+            if (expanded.length < 6) return null
+            val r = expanded.substring(0, 2).toIntOrNull(16) ?: return null
+            val g = expanded.substring(2, 4).toIntOrNull(16) ?: return null
+            val b = expanded.substring(4, 6).toIntOrNull(16) ?: return null
+            intArrayOf(r, g, b)
+        } else {
+            val match = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(value)
+                ?: return null
+            intArrayOf(
+                match.groupValues[1].toInt(),
+                match.groupValues[2].toInt(),
+                match.groupValues[3].toInt(),
+            )
+        }
+        return android.graphics.Color.rgb(rgb[0], rgb[1], rgb[2])
     }
 
     private fun replyOk(proxy: JavaScriptReplyProxy, id: String, result: Any) {

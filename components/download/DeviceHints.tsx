@@ -40,7 +40,7 @@ export function InAppBrowserOverlay(): React.ReactElement | null {
       role="dialog"
       aria-modal="true"
       aria-labelledby="in-app-browser-title"
-      className="fixed inset-0 z-[70] flex flex-col items-center overflow-y-auto overscroll-contain bg-background px-6 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+24px)] text-foreground"
+      className="fixed inset-0 z-[70] flex flex-col items-center overflow-y-auto overscroll-contain bg-background px-6 pb-[calc(var(--safe-bottom)+24px)] pt-[calc(var(--safe-top)+24px)] text-foreground"
     >
       <div className="flex w-full items-start justify-end">
         <span className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs text-text-muted">

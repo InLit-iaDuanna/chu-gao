@@ -111,7 +111,7 @@ export function Lightbox({
           图片预览，第 {index + 1} 张，共 {images.length} 张
         </DialogTitle>
 
-        <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+        <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 pb-2 pt-[max(0.5rem,var(--safe-top))] sm:px-4">
           <span className="shrink-0 text-xs tabular-nums text-text-muted">
             {index + 1} / {images.length}
           </span>
@@ -244,7 +244,7 @@ export function Lightbox({
           </div>
         </div>
 
-        <div className="flex max-h-[30dvh] shrink-0 flex-col items-start gap-3 overflow-y-auto border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row">
+        <div className="flex max-h-[30dvh] shrink-0 flex-col items-start gap-3 overflow-y-auto border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,var(--safe-bottom))] sm:flex-row">
           <p className="mx-auto min-w-0 max-w-3xl flex-1 select-text whitespace-pre-wrap break-words text-sm leading-6 text-text-muted [overflow-wrap:anywhere]">
             {generation.prompt}
           </p>

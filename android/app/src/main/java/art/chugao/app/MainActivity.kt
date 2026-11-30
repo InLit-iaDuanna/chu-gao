@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -143,9 +144,11 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
             !homeLoaded && SystemClock.elapsedRealtime() - splashStartedAt < SPLASH_MAX_MS
         }
 
-        // 不走沉浸式：由系统把内容放在状态栏和导航栏之间，各家 ROM 上都不会被遮挡。
-        // Android 15 的强制沉浸在主题里用 windowOptOutEdgeToEdgeEnforcement 关闭。
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        // 边到边：页面自己着色，再把状态栏、导航栏、刘海和键盘的高度作为内边距
+        // 让给内容。这样页面底色一直铺到屏幕边缘，不会出现一条黑边，也不会被
+        // 圆角和挖孔盖住（正相反的做法是让系统把内容夹在两条栏之间，栏的颜色
+        // 一旦和网页底色不同就成了一道黑边）。
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
         bindViews()
         applyThemeColors()
@@ -234,30 +237,64 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
     /** 网页当前主题；null 表示还不知道，先跟系统。 */
     private var webDark: Boolean? = null
 
-    override fun setWebTheme(dark: Boolean) {
-        if (webDark == dark) return
+    /** 网页侧栏渲染出来的实际底色，null 表示还没读到。 */
+    private var webBackground: Int? = null
+
+    override fun setWebTheme(dark: Boolean, background: Int?) {
+        val colorChanged = background != null && background != webBackground
+        if (webDark == dark && !colorChanged) return
         webDark = dark
+        if (background != null) webBackground = background
         applyThemeColors()
+        // 主题切换时网页底色往往晚一帧才更新：稍后再读一次。
+        if (background == null) {
+            handler.postDelayed({ readWebTheme() }, THEME_SETTLE_MS)
+        }
     }
 
-    /** 老版网页不会主动告知主题：加载完读一次 html 上的 dark class。 */
+    /**
+     * 老版网页不会主动告知主题：加载完读一次 html 的 dark class，
+     * 再找出铺满整个视口的那个元素的底色（页面底色往往挂在 body 下面的某个
+     * 全屏容器上，html/body 本身是透明的）。
+     */
     private fun readWebTheme() {
-        webView?.evaluateJavascript(
-            "document.documentElement.classList.contains('dark')",
-        ) { value ->
-            when (value) {
-                "true" -> setWebTheme(true)
-                "false" -> setWebTheme(false)
-            }
+        webView?.evaluateJavascript(PAGE_COLORS_SCRIPT) { value ->
+            val text = value?.trim()?.trim('"') ?: return@evaluateJavascript
+            val separator = text.indexOf('|')
+            val dark = separator > 0 && text.substring(0, separator) == "dark"
+            val color = if (separator > 0) text.substring(separator + 1) else null
+            setWebTheme(dark, parseWebColor(color))
         }
+    }
+
+    private fun parseWebColor(raw: String?): Int? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty() || value == "unset") return null
+        // --bg 这类设计令牌是 "38 38 37" 的形式，直接当成 rgb 三元组。
+        val triple = Regex("""^(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$""").find(value)
+        if (triple != null) {
+            return Color.rgb(
+                triple.groupValues[1].toInt(),
+                triple.groupValues[2].toInt(),
+                triple.groupValues[3].toInt(),
+            )
+        }
+        val match = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)""").find(value) ?: return null
+        val alpha = Regex("""rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)""").find(value)
+        if (alpha != null && (alpha.groupValues[1].toFloatOrNull() ?: 1f) < 0.99f) return null
+        return Color.rgb(
+            match.groupValues[1].toInt(),
+            match.groupValues[2].toInt(),
+            match.groupValues[3].toInt(),
+        )
     }
 
     private fun applyThemeColors() {
         val night = webDark
             ?: ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES)
-        // 与网页 --bg 同色，状态栏、导航栏和页面连成一片。
-        val background = ContextCompat.getColor(
+        // 与网页 --bg 同色：状态栏、导航栏和页面连成一片。
+        val background = webBackground ?: ContextCompat.getColor(
             this,
             if (night) R.color.web_dark_background else R.color.web_light_background,
         )
@@ -266,10 +303,15 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
         errorView.setBackgroundColor(background)
         webView?.setBackgroundColor(background)
 
+        // 栏本身透明，由根视图的页面底色透上来，任何机型上都不会多出一条色带。
         @Suppress("DEPRECATION")
         run {
-            window.statusBarColor = background
-            window.navigationBarColor = background
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
         }
         val controller = WindowInsetsControllerCompat(window, rootView)
         controller.isAppearanceLightStatusBars = !night
@@ -277,8 +319,9 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
     }
 
     /**
-     * 兆底：即使某些机型仍把窗口铺到系统栏下面，也按系统栏、刘海和键盘的实际尺寸给内容留白。
-     * 窗口正常避让时这些值为 0，不会重复留白。
+     * 页面铺满整块屏幕（状态栏、导航栏、刘海底下都画），系统栏和刘海的高度
+     * 通过 CSS 变量交给网页做内容留白：--native-safe-top/bottom/left/right。
+     * 这样屏幕边缘不会有黑边，顶部和底部的内容也不会被圆角或手势条盖住。
      */
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
@@ -286,7 +329,9 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            contentView.updatePadding(
+            pushSafeArea(bars, ime)
+            // 原生错误页没有网页的留白脚本，自己让开系统栏。
+            errorView.updatePadding(
                 left = bars.left,
                 top = bars.top,
                 right = bars.right,
@@ -295,6 +340,50 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
             WindowInsetsCompat.CONSUMED
         }
         ViewCompat.requestApplyInsets(rootView)
+    }
+
+    private fun pushSafeArea(
+        bars: androidx.core.graphics.Insets,
+        ime: androidx.core.graphics.Insets,
+    ) {
+        val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        val top = bars.top / density
+        val bottom = bars.bottom / density
+        val left = bars.left / density
+        val right = bars.right / density
+        lastSafeArea = floatArrayOf(top, bottom, left, right)
+        val view = webView ?: return
+        sendSafeArea(view, top, bottom, left, right)
+    }
+
+    private fun sendSafeArea(
+        view: WebView,
+        top: Float,
+        bottom: Float,
+        left: Float,
+        right: Float,
+    ) {
+        view.evaluateJavascript(
+            """
+            (function(){
+              var s = document.documentElement.style;
+              s.setProperty('--native-safe-top', '${top}px');
+              s.setProperty('--native-safe-bottom', '${bottom}px');
+              s.setProperty('--native-safe-left', '${left}px');
+              s.setProperty('--native-safe-right', '${right}px');
+            })()
+            """.trimIndent(),
+            null,
+        )
+    }
+
+    /** 最近一次算出来的安全区（dp），页面加载完再补发一次。 */
+    private var lastSafeArea = floatArrayOf(0f, 0f, 0f, 0f)
+
+    private fun resendSafeArea() {
+        val view = webView ?: return
+        val area = lastSafeArea
+        sendSafeArea(view, area[0], area[1], area[2], area[3])
     }
 
     private fun setupBackHandling() {
@@ -508,6 +597,7 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
         progressBar.isVisible = false
         if (!mainFrameFailed) hideError()
         readWebTheme()
+        resendSafeArea()
         if (!homeLoaded) {
             homeLoaded = true
             scheduleStartupUpdateCheck()
@@ -834,9 +924,48 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
         const val POPUP_TIMEOUT_MS = 20_000L
         const val POPUP_POLL_MS = 200L
         const val STARTUP_UPDATE_DELAY_MS = 3_000L
+        const val THEME_SETTLE_MS = 300L
         const val MAX_PICK_IMAGES = 50
         const val KEY_WEBVIEW_STATE = "webview_state"
         const val TERMS_URL = "https://chugao.art/legal/terms"
         const val PRIVACY_URL = "https://chugao.art/legal/privacy"
+
+        /** 读当前主题和页面底色：优先设计令牌 --bg，其次找铺满视口的容器。 */
+        val PAGE_COLORS_SCRIPT = """
+            (function(){
+              var html = document.documentElement;
+              var dark = html.classList.contains('dark');
+              var color = '';
+              var token = getComputedStyle(html).getPropertyValue('--bg').trim();
+              if (token) color = token;
+              if (!color) {
+                var vw = window.innerWidth || 360;
+                var vh = window.innerHeight || 640;
+                function painted(el){
+                  if (!el) return '';
+                  var c = getComputedStyle(el).backgroundColor;
+                  if (!c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return '';
+                  var m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/.exec(c);
+                  if (!m) return '';
+                  if (m[4] !== undefined && parseFloat(m[4]) < 0.9) return '';
+                  return 'rgb(' + m[1] + ',' + m[2] + ',' + m[3] + ')';
+                }
+                color = painted(document.body) || painted(html);
+                var stack = document.body ? [document.body] : [];
+                var guard = 0;
+                while (!color && stack.length && guard++ < 40) {
+                  var el = stack.shift();
+                  if (!el) continue;
+                  var rect = el.getBoundingClientRect();
+                  if (rect.width >= vw * 0.9 && rect.height >= vh * 0.5) {
+                    color = painted(el);
+                    if (color) break;
+                  }
+                  for (var i = 0; i < el.children.length; i++) stack.push(el.children[i]);
+                }
+              }
+              return (dark ? 'dark' : 'light') + '|' + color;
+            })()
+        """.trimIndent()
     }
 }

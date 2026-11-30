@@ -2725,7 +2725,7 @@ export function StudioApp({
     !localSnapshot;
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 bg-background">
+    <div className="flex h-full min-h-0 min-w-0 bg-background pt-[var(--safe-top)]">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopBar
           me={me}
@@ -2946,7 +2946,7 @@ export function StudioApp({
             />
           )}
           {localSnapshot ? (
-            <div className="shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6 lg:px-8">
+            <div className="shrink-0 px-3 pb-[max(0.5rem,var(--safe-bottom))] md:px-6 lg:px-8">
               <div className="mx-auto flex w-full max-w-[52rem] flex-wrap items-center gap-3 border-t border-border pt-3">
                 <Button variant="secondary" onClick={newConversation}>
                   <SquarePen size={16} />
@@ -2960,7 +2960,7 @@ export function StudioApp({
           ) : (
             <div
               className={cn(
-                "shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6 lg:px-8",
+                "shrink-0 px-3 pb-[max(0.5rem,var(--safe-bottom))] md:px-6 lg:px-8",
                 !empty && mode !== "agent" && "pt-2",
                 mode === "agent" && "pt-2",
               )}
@@ -2968,7 +2968,6 @@ export function StudioApp({
               <div className={cn("mx-auto w-full", "max-w-[52rem]")}>
                 {isNativeApp && empty ? (
                   <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-text-muted">保存在</span>
                     <div
                       role="group"
                       aria-label="对话保存位置"

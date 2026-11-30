@@ -9,12 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui";
+import { Button, Dialog, DialogContent, DialogTitle } from "@/components/ui";
 
 /** 遮罩画布长边上限：服务端会按原图尺寸重采样，没必要更大。 */
 const MASK_MAX_SIDE = 2048;
@@ -54,9 +49,10 @@ export function InpaintEditor({
   const drawing = useRef<{ x: number; y: number } | null>(null);
   const undoStack = useRef<ImageData[]>([]);
   const redoStack = useRef<ImageData[]>([]);
-  const [natural, setNatural] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [natural, setNatural] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [tool, setTool] = useState<Tool>("brush");
   // 笔刷直径占图片显示宽度的比例，切换图片尺寸/窗口时保持一致手感。
   const [brushRatio, setBrushRatio] = useState(0.06);
@@ -197,7 +193,10 @@ export function InpaintEditor({
   const brushPixels = () =>
     Math.max(2, brushRatio * (canvasRef.current?.width ?? 0));
 
-  const strokeTo = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+  const strokeTo = (
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ) => {
     const ctx = context();
     if (!ctx) return;
     ctx.globalCompositeOperation =
@@ -315,7 +314,7 @@ export function InpaintEditor({
       >
         <DialogTitle className="sr-only">局部重绘</DialogTitle>
 
-        <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+        <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-3 pb-2 pt-[max(0.5rem,var(--safe-top))] sm:px-4">
           <span className="text-sm font-medium text-foreground">局部重绘</span>
           <span className="hidden text-xs text-text-muted sm:inline">
             涂抹要修改的区域，其余部分保持原样
@@ -397,7 +396,7 @@ export function InpaintEditor({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+        <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-background px-3 pt-3 pb-[max(0.75rem,var(--safe-bottom))] sm:px-4">
           <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1">
             <div
               role="radiogroup"

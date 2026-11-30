@@ -38,7 +38,7 @@ export function AuthShell({
         data-native-app="true"
         className="flex min-h-dvh flex-col bg-background text-foreground"
       >
-        <header className="flex items-center gap-2.5 px-6 pt-[calc(env(safe-area-inset-top)+20px)]">
+        <header className="flex items-center gap-2.5 px-6 pt-[calc(var(--safe-top)+20px)]">
           <Logo size="sm" />
           <span className="text-[15px] font-semibold tracking-[-0.01em]">
             初稿
@@ -46,7 +46,7 @@ export function AuthShell({
           <span className="text-xs text-text-faint">Chūgǎo Studio</span>
         </header>
 
-        <main className="flex flex-1 flex-col justify-center px-6 pb-[calc(env(safe-area-inset-bottom)+28px)] pt-10">
+        <main className="flex flex-1 flex-col justify-center px-6 pb-[calc(var(--safe-bottom)+28px)] pt-10">
           <div className="mx-auto w-full max-w-[400px]">
             {appTagline ? (
               <p className="mb-7 text-[15px] leading-7 text-text-muted">
@@ -57,7 +57,7 @@ export function AuthShell({
           </div>
         </main>
 
-        <p className="px-6 pb-[calc(env(safe-area-inset-bottom)+16px)] text-center text-xs text-text-faint">
+        <p className="px-6 pb-[calc(var(--safe-bottom)+16px)] text-center text-xs text-text-faint">
           © 2026 Chūgǎo Studio
         </p>
       </div>

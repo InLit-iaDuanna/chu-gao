@@ -94,7 +94,7 @@ export function IconRail({
       className={cn(
         "shrink-0 border-border bg-background",
         mobile
-          ? "flex h-[calc(4rem+env(safe-area-inset-bottom))] w-full flex-row items-start border-t px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
+          ? "flex h-[calc(4rem+var(--safe-bottom))] w-full flex-row items-start border-t px-1 pb-[var(--safe-bottom)] md:hidden"
           : "hidden h-full w-12 flex-col items-center gap-1 border-r py-3 md:flex",
       )}
     >
