@@ -72,11 +72,7 @@ import {
   requestListenReaction,
   useListenQueue,
 } from "./lib/listen-queue";
-import {
-  quickReplyTiming,
-  TALK_PACING,
-  type TalkEntry,
-} from "@/lib/chat-talk";
+import { quickReplyTiming, TALK_PACING, type TalkEntry } from "@/lib/chat-talk";
 import type { XiieCue, XiiePose } from "./chat/Xiie";
 import {
   isListenSilence,
@@ -1642,7 +1638,8 @@ export function StudioApp({
     sendLock.current = true;
     try {
       const candidates = inpaintModelCandidates(models, model?.id);
-      if (!candidates.length) throw new Error("当前没有可用于局部重绘的图片模型");
+      if (!candidates.length)
+        throw new Error("当前没有可用于局部重绘的图片模型");
       const preflight = await preflightImageModels(
         candidates.map((item) => item.id),
       );
@@ -1721,7 +1718,12 @@ export function StudioApp({
                 ...value,
                 messages: [
                   ...value.messages,
-                  { id: "user-" + result.generationId, role: "user", content, createdAt },
+                  {
+                    id: "user-" + result.generationId,
+                    role: "user",
+                    content,
+                    createdAt,
+                  },
                   reply,
                 ],
               }
@@ -1735,7 +1737,8 @@ export function StudioApp({
       if (isActiveStatus(result.status)) track(result.generationId);
       void getConversation(id)
         .then((data) => {
-          if (mounted.current && activeRef.current === id) setConversation(data);
+          if (mounted.current && activeRef.current === id)
+            setConversation(data);
         })
         .catch(() => undefined);
       refreshMe();
@@ -2313,7 +2316,8 @@ export function StudioApp({
   // out together once they pause; only 倾听 lets the model stay silent.
   const listenDuplex = shortConversation;
   const talkMode =
-    shortConversation && (conversationMode === "dialogue" || conversationMode === "listen")
+    shortConversation &&
+    (conversationMode === "dialogue" || conversationMode === "listen")
       ? conversationMode
       : null;
   const talkModeRef = useRef(talkMode);
@@ -2424,17 +2428,26 @@ export function StudioApp({
             ),
           );
         quickTimers.current.push(
-          setTimeout(() => {
-            if (reactionSeq.current !== seq || activeRef.current !== conversationId)
-              return;
-            quickTimers.current = [];
-            setQuickTyping(false);
-            if (listenMurmurs.current.key === key)
-              listenMurmurs.current.list = [...listenMurmurs.current.list, line];
-            pushQuickRef.current(line);
-            setListenReaction({ key, cue, line: null });
-            setQuickPending(false);
-          }, Math.max(0, timing.totalMs - elapsed)),
+          setTimeout(
+            () => {
+              if (
+                reactionSeq.current !== seq ||
+                activeRef.current !== conversationId
+              )
+                return;
+              quickTimers.current = [];
+              setQuickTyping(false);
+              if (listenMurmurs.current.key === key)
+                listenMurmurs.current.list = [
+                  ...listenMurmurs.current.list,
+                  line,
+                ];
+              pushQuickRef.current(line);
+              setListenReaction({ key, cue, line: null });
+              setQuickPending(false);
+            },
+            Math.max(0, timing.totalMs - elapsed),
+          ),
         );
         return;
       }
@@ -2722,6 +2735,17 @@ export function StudioApp({
           actions={
             conversation ? (
               <>
+                {/* Phones: start a new chat from anywhere in a long thread. */}
+                <IconButton
+                  variant="ghost"
+                  aria-label="新建对话"
+                  title="新建对话"
+                  disabled={locked}
+                  onClick={newConversation}
+                  className="h-9 w-9 shrink-0 rounded-full text-text-muted md:hidden"
+                >
+                  <SquarePen size={17} />
+                </IconButton>
                 {isNativeApp ? (
                   <ConversationStorageBadge storage={conversation.storage} />
                 ) : null}
@@ -2934,310 +2958,311 @@ export function StudioApp({
               </div>
             </div>
           ) : (
-          <div
-            className={cn(
-              "shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6 lg:px-8",
-              !empty && mode !== "agent" && "pt-2",
-              mode === "agent" && "pt-2",
-            )}
-          >
-            <div className={cn("mx-auto w-full", "max-w-[52rem]")}>
-              {isNativeApp && empty ? (
-                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-text-muted">保存在</span>
-                  <div
-                    role="group"
-                    aria-label="对话保存位置"
-                    className="inline-flex items-center rounded-full border border-border p-0.5"
-                  >
-                    {(["local", "cloud"] as const).map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={draftStorage === value}
-                        onClick={() => setDraftStorage(value)}
-                        className={cn(
-                          "inline-flex h-7 max-sm:h-8 items-center gap-1 rounded-full px-2.5 transition-colors",
-                          draftStorage === value
-                            ? "bg-[rgb(var(--text)/0.1)] text-foreground"
-                            : "text-text-muted hover:text-foreground",
-                        )}
-                      >
-                        {value === "local" ? (
-                          <Smartphone size={13} />
-                        ) : (
-                          <Cloud size={13} />
-                        )}
-                        {value === "local" ? "本机" : "云端"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {isNativeApp && storageTipVisible ? (
-                <p
-                  role="status"
-                  className="mb-2 flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs leading-5 text-text-muted"
-                >
-                  <Smartphone size={14} className="mt-0.5 shrink-0" />
-                  <span className="flex-1">
-                    手机端新对话默认只保存在本机，可随时同步到云端
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="关闭提示"
-                    title="关闭提示"
-                    onClick={dismissStorageTip}
-                    className="shrink-0 rounded p-0.5 hover:text-foreground"
-                  >
-                    <X size={13} />
-                  </button>
-                </p>
-              ) : null}
-              {sendError ? (
-                <p
-                  role="alert"
-                  className="mb-3 whitespace-pre-wrap break-words text-sm leading-6 text-danger"
-                >
-                  {sendError}
-                </p>
-              ) : null}
-              {chatRecoverable ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="mb-3 gap-2"
-                  disabled={busy}
-                  onClick={() => void recoverChat()}
-                >
-                  <RotateCcw size={15} />
-                  恢复连接
-                </Button>
-              ) : null}
-              <CommandDock
-                prompt={prompt}
-                onPromptChange={(value) => {
-                  externalDraft.current = true;
-                  setPrompt(value);
-                }}
-                agentQuestion={activeQuestion}
-                onClearAgentQuestion={() => setActiveQuestion(null)}
-                models={models}
-                model={model}
-                onSelectModel={(id) => {
-                  const next = models.find((item) => item.id === id);
-                  setImageRouteMode("fixed");
-                  setImageSettingsConfigured(true);
-                  setModelId(id);
-                  setCreative((value) => ({ ...value, operationId: null }));
-                  if (next)
-                    setParams((value) => {
-                      const { size, outputFormat } = resolveGenerationOptions(
-                        next,
-                        value,
-                      );
-                      return {
-                        ...value,
-                        size,
-                        outputFormat,
-                        quality: next.capabilities.qualities?.some(
-                          (quality) => quality === value.quality,
-                        )
-                          ? value.quality
-                          : next.defaults.quality,
-                        n: Math.min(value.n, next.capabilities.maxN),
-                        referenceImages: next.capabilities
-                          .supportsReferenceImage
-                          ? value.referenceImages.slice(
-                              0,
-                              next.capabilities.maxReferenceImages,
-                            )
-                          : [],
-                      };
-                    });
-                }}
-                imageRouteMode={imageRouteMode}
-                onImageRouteModeChange={(next) => {
-                  setImageRouteMode(next);
-                  setImageSettingsConfigured(true);
-                  if (next === "auto") {
-                    const automatic = automaticImageModel(models);
-                    if (automatic) {
-                      setModelId(automatic.id);
-                      setParams((current) => ({
-                        ...current,
-                        quality: automatic.capabilities.qualities?.includes(
-                          (current.quality ?? "") as ImageQuality,
-                        )
-                          ? current.quality
-                          : automatic.defaults.quality,
-                      }));
-                    }
-                  }
-                }}
-                params={{
-                  ...params,
-                  n: mode === "agent" ? 1 : params.n,
-                  referenceImages:
-                    mode === "agent"
-                      ? params.referenceImages
-                      : effectiveReferences,
-                }}
-                onParamsChange={(patch) => {
-                  setParams((value) => ({ ...value, ...patch }));
-                  setCreative((value) => ({ ...value, operationId: null }));
-                }}
-                busy={
-                  // 倾听 never makes the user wait for a reply to keep talking.
-                  (busy && !(listenDuplex && !imageCommand)) ||
-                  imageRoutingChecking ||
-                  chatCompacting ||
-                  planning ||
-                  quotingCreative ||
-                  threadLoading ||
-                  archiving ||
-                  renaming ||
-                  restoring
-                }
-                // Typing never waits for a reply; only sending does.
-                typingLocked={threadLoading || restoring}
-                optimizing={optimizing}
-                onOptimize={() => void optimize()}
-                uploading={references.uploading}
-                focusVersion={focusVersion}
-                onUploadFile={(file) => void references.upload(file)}
-                onAddReference={references.add}
-                onRemoveReference={(key) => {
-                  if (autoReference?.key === key) setUsePrevious(false);
-                  setParams((value) => ({
-                    ...value,
-                    referenceImages: value.referenceImages.filter(
-                      (item) => item.key !== key,
-                    ),
-                  }));
-                }}
-                onSubmit={() => {
-                  if (mode === "agent") void plan();
-                  else if (
-                    listenDuplex &&
-                    !imageCommand &&
-                    !effectiveReferences.length &&
-                    prompt.trim()
-                  ) {
-                    listenQueue.push(prompt);
-                    setListenNudge(null);
-                    reactToListenLines([...listenQueue.lines, prompt.trim()]);
-                    setPrompt("");
-                  } else void send();
-                }}
-                disabledReason={disabledReason}
-                mode={mode}
-                creativeEnabled={creativeEnabled}
-                centered={empty}
-                chatModels={chatPricing?.models ?? []}
-                chatModel={chatModel}
-                chatReasoningEffort={reasoningEffort}
-                chatFixedEffort={
-                  shortConversation ? TALK_REASONING_EFFORT : undefined
-                }
-                chatTools={
-                  mode === "chat" ? (
-                    <>
-                      <ChatContextControl
-                        status={chatContext}
-                        loading={chatContextLoading}
-                        compacting={chatCompacting}
-                        disabled={locked || !activeId || !chatModel}
-                        error={chatContextError}
-                        onCompact={() => void compactContext()}
-                        modelId={chatModel?.id}
-                        budgetTokens={chatContextBudget}
-                        onBudgetChange={setChatContextBudget}
-                      />
-                      <ConversationModeControl
-                        mode={conversationMode}
-                        onChange={setConversationMode}
-                        persona={talkPersona}
-                        onPersonaChange={setTalkPersona}
-                        disabled={locked}
-                      />
-                      {me?.role === "ADMIN" ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 gap-1 px-1.5 text-[11px]"
-                          asChild
+            <div
+              className={cn(
+                "shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6 lg:px-8",
+                !empty && mode !== "agent" && "pt-2",
+                mode === "agent" && "pt-2",
+              )}
+            >
+              <div className={cn("mx-auto w-full", "max-w-[52rem]")}>
+                {isNativeApp && empty ? (
+                  <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-text-muted">保存在</span>
+                    <div
+                      role="group"
+                      aria-label="对话保存位置"
+                      className="inline-flex items-center rounded-full border border-border p-0.5"
+                    >
+                      {(["local", "cloud"] as const).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={draftStorage === value}
+                          onClick={() => setDraftStorage(value)}
+                          className={cn(
+                            "inline-flex h-7 max-sm:h-8 items-center gap-1 rounded-full px-2.5 transition-colors",
+                            draftStorage === value
+                              ? "bg-[rgb(var(--text)/0.1)] text-foreground"
+                              : "text-text-muted hover:text-foreground",
+                          )}
                         >
-                          <Link
-                            href="/app/research"
-                            onClick={() => {
-                              const refs =
-                                referenceRequest(effectiveReferences);
-                              sessionStorage.setItem(
-                                "chugao.research.seed.v1",
-                                JSON.stringify({
-                                  question: prompt,
-                                  conversationId: activeId ?? undefined,
-                                  attachmentKeys: refs.referenceImageKeys ?? [],
-                                  sourceImageIds: refs.sourceImageIds ?? [],
-                                  modelId: chatModel?.id,
-                                  reasoningEffort,
-                                }),
-                              );
-                            }}
-                          >
-                            <Search size={15} />
-                            研究
-                          </Link>
-                        </Button>
-                      ) : null}
-                    </>
-                  ) : undefined
-                }
-                onSelectChatModel={(id) => {
-                  if (!chatPricing?.models.some((item) => item.id === id))
-                    return;
-                  setChatModelId(id);
-                  setChatReasoningEffort(undefined);
-                }}
-                onChatReasoningEffortChange={(effort) => {
-                  if (!chatModel?.reasoningEfforts.includes(effort)) return;
-                  setChatModelId(chatModel.id);
-                  setChatReasoningEffort(effort);
-                }}
-                chatUnavailableReason={chatUnavailableReason}
-                onRetryChatModels={
-                  chatModelError ? () => void loadChatModels() : undefined
-                }
-                onStop={
-                  managedTurnId !== null &&
-                  managedChatTurn.current &&
-                  !chatIsTerminal(managedChatTurn.current.status)
-                    ? () => {
-                        const turn = managedChatTurn.current;
-                        if (turn)
-                          void cancelManagedChat(turn.id, turn.attemptId)
-                            .then((value) => {
-                              // The next snapshot/event is authoritative, not the delayed cancel response.
-                              if (
-                                activeRef.current === value.conversationId &&
-                                !chatAbort.current
+                          {value === "local" ? (
+                            <Smartphone size={13} />
+                          ) : (
+                            <Cloud size={13} />
+                          )}
+                          {value === "local" ? "本机" : "云端"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {isNativeApp && storageTipVisible ? (
+                  <p
+                    role="status"
+                    className="mb-2 flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs leading-5 text-text-muted"
+                  >
+                    <Smartphone size={14} className="mt-0.5 shrink-0" />
+                    <span className="flex-1">
+                      手机端新对话默认只保存在本机，可随时同步到云端
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="关闭提示"
+                      title="关闭提示"
+                      onClick={dismissStorageTip}
+                      className="shrink-0 rounded p-0.5 hover:text-foreground"
+                    >
+                      <X size={13} />
+                    </button>
+                  </p>
+                ) : null}
+                {sendError ? (
+                  <p
+                    role="alert"
+                    className="mb-3 whitespace-pre-wrap break-words text-sm leading-6 text-danger"
+                  >
+                    {sendError}
+                  </p>
+                ) : null}
+                {chatRecoverable ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mb-3 gap-2"
+                    disabled={busy}
+                    onClick={() => void recoverChat()}
+                  >
+                    <RotateCcw size={15} />
+                    恢复连接
+                  </Button>
+                ) : null}
+                <CommandDock
+                  prompt={prompt}
+                  onPromptChange={(value) => {
+                    externalDraft.current = true;
+                    setPrompt(value);
+                  }}
+                  agentQuestion={activeQuestion}
+                  onClearAgentQuestion={() => setActiveQuestion(null)}
+                  models={models}
+                  model={model}
+                  onSelectModel={(id) => {
+                    const next = models.find((item) => item.id === id);
+                    setImageRouteMode("fixed");
+                    setImageSettingsConfigured(true);
+                    setModelId(id);
+                    setCreative((value) => ({ ...value, operationId: null }));
+                    if (next)
+                      setParams((value) => {
+                        const { size, outputFormat } = resolveGenerationOptions(
+                          next,
+                          value,
+                        );
+                        return {
+                          ...value,
+                          size,
+                          outputFormat,
+                          quality: next.capabilities.qualities?.some(
+                            (quality) => quality === value.quality,
+                          )
+                            ? value.quality
+                            : next.defaults.quality,
+                          n: Math.min(value.n, next.capabilities.maxN),
+                          referenceImages: next.capabilities
+                            .supportsReferenceImage
+                            ? value.referenceImages.slice(
+                                0,
+                                next.capabilities.maxReferenceImages,
                               )
-                                void recoverChat();
-                            })
-                            .catch((error) =>
-                              setSendError(
-                                error instanceof Error
-                                  ? error.message
-                                  : "停止失败，请重试",
-                              ),
-                            );
+                            : [],
+                        };
+                      });
+                  }}
+                  imageRouteMode={imageRouteMode}
+                  onImageRouteModeChange={(next) => {
+                    setImageRouteMode(next);
+                    setImageSettingsConfigured(true);
+                    if (next === "auto") {
+                      const automatic = automaticImageModel(models);
+                      if (automatic) {
+                        setModelId(automatic.id);
+                        setParams((current) => ({
+                          ...current,
+                          quality: automatic.capabilities.qualities?.includes(
+                            (current.quality ?? "") as ImageQuality,
+                          )
+                            ? current.quality
+                            : automatic.defaults.quality,
+                        }));
                       }
-                    : undefined
-                }
-              />
+                    }
+                  }}
+                  params={{
+                    ...params,
+                    n: mode === "agent" ? 1 : params.n,
+                    referenceImages:
+                      mode === "agent"
+                        ? params.referenceImages
+                        : effectiveReferences,
+                  }}
+                  onParamsChange={(patch) => {
+                    setParams((value) => ({ ...value, ...patch }));
+                    setCreative((value) => ({ ...value, operationId: null }));
+                  }}
+                  busy={
+                    // 倾听 never makes the user wait for a reply to keep talking.
+                    (busy && !(listenDuplex && !imageCommand)) ||
+                    imageRoutingChecking ||
+                    chatCompacting ||
+                    planning ||
+                    quotingCreative ||
+                    threadLoading ||
+                    archiving ||
+                    renaming ||
+                    restoring
+                  }
+                  // Typing never waits for a reply; only sending does.
+                  typingLocked={threadLoading || restoring}
+                  optimizing={optimizing}
+                  onOptimize={() => void optimize()}
+                  uploading={references.uploading}
+                  focusVersion={focusVersion}
+                  onUploadFile={(file) => void references.upload(file)}
+                  onAddReference={references.add}
+                  onRemoveReference={(key) => {
+                    if (autoReference?.key === key) setUsePrevious(false);
+                    setParams((value) => ({
+                      ...value,
+                      referenceImages: value.referenceImages.filter(
+                        (item) => item.key !== key,
+                      ),
+                    }));
+                  }}
+                  onSubmit={() => {
+                    if (mode === "agent") void plan();
+                    else if (
+                      listenDuplex &&
+                      !imageCommand &&
+                      !effectiveReferences.length &&
+                      prompt.trim()
+                    ) {
+                      listenQueue.push(prompt);
+                      setListenNudge(null);
+                      reactToListenLines([...listenQueue.lines, prompt.trim()]);
+                      setPrompt("");
+                    } else void send();
+                  }}
+                  disabledReason={disabledReason}
+                  mode={mode}
+                  creativeEnabled={creativeEnabled}
+                  centered={empty}
+                  chatModels={chatPricing?.models ?? []}
+                  chatModel={chatModel}
+                  chatReasoningEffort={reasoningEffort}
+                  chatFixedEffort={
+                    shortConversation ? TALK_REASONING_EFFORT : undefined
+                  }
+                  chatTools={
+                    mode === "chat" ? (
+                      <>
+                        <ChatContextControl
+                          status={chatContext}
+                          loading={chatContextLoading}
+                          compacting={chatCompacting}
+                          disabled={locked || !activeId || !chatModel}
+                          error={chatContextError}
+                          onCompact={() => void compactContext()}
+                          modelId={chatModel?.id}
+                          budgetTokens={chatContextBudget}
+                          onBudgetChange={setChatContextBudget}
+                        />
+                        <ConversationModeControl
+                          mode={conversationMode}
+                          onChange={setConversationMode}
+                          persona={talkPersona}
+                          onPersonaChange={setTalkPersona}
+                          disabled={locked}
+                        />
+                        {me?.role === "ADMIN" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 gap-1 px-1.5 text-[11px]"
+                            asChild
+                          >
+                            <Link
+                              href="/app/research"
+                              onClick={() => {
+                                const refs =
+                                  referenceRequest(effectiveReferences);
+                                sessionStorage.setItem(
+                                  "chugao.research.seed.v1",
+                                  JSON.stringify({
+                                    question: prompt,
+                                    conversationId: activeId ?? undefined,
+                                    attachmentKeys:
+                                      refs.referenceImageKeys ?? [],
+                                    sourceImageIds: refs.sourceImageIds ?? [],
+                                    modelId: chatModel?.id,
+                                    reasoningEffort,
+                                  }),
+                                );
+                              }}
+                            >
+                              <Search size={15} />
+                              研究
+                            </Link>
+                          </Button>
+                        ) : null}
+                      </>
+                    ) : undefined
+                  }
+                  onSelectChatModel={(id) => {
+                    if (!chatPricing?.models.some((item) => item.id === id))
+                      return;
+                    setChatModelId(id);
+                    setChatReasoningEffort(undefined);
+                  }}
+                  onChatReasoningEffortChange={(effort) => {
+                    if (!chatModel?.reasoningEfforts.includes(effort)) return;
+                    setChatModelId(chatModel.id);
+                    setChatReasoningEffort(effort);
+                  }}
+                  chatUnavailableReason={chatUnavailableReason}
+                  onRetryChatModels={
+                    chatModelError ? () => void loadChatModels() : undefined
+                  }
+                  onStop={
+                    managedTurnId !== null &&
+                    managedChatTurn.current &&
+                    !chatIsTerminal(managedChatTurn.current.status)
+                      ? () => {
+                          const turn = managedChatTurn.current;
+                          if (turn)
+                            void cancelManagedChat(turn.id, turn.attemptId)
+                              .then((value) => {
+                                // The next snapshot/event is authoritative, not the delayed cancel response.
+                                if (
+                                  activeRef.current === value.conversationId &&
+                                  !chatAbort.current
+                                )
+                                  void recoverChat();
+                              })
+                              .catch((error) =>
+                                setSendError(
+                                  error instanceof Error
+                                    ? error.message
+                                    : "停止失败，请重试",
+                                ),
+                              );
+                        }
+                      : undefined
+                  }
+                />
+              </div>
             </div>
-          </div>
           )}
           {empty && mode === "image" ? (
             <div className="shrink-0 px-3 md:px-6 lg:px-8">

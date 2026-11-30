@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
+  ArrowUp,
   ImagePlus,
   Loader2,
   RotateCcw,
@@ -271,6 +272,8 @@ export function ConversationTimeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [showBottom, setShowBottom] = useState(false);
+  const [showTop, setShowTop] = useState(false);
+  const lastScrollTop = useRef(0);
   const latestUserTurnId = conversation?.messages
     .filter((message) => message.role === "user")
     .at(-1)?.chatTurnId;
@@ -292,12 +295,19 @@ export function ConversationTimeline({
   useEffect(() => {
     following.current = true;
     setShowBottom(false);
+    setShowTop(false);
   }, [conversation?.id]);
   const scrollToBottom = () => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
     following.current = true;
     setShowBottom(false);
+  };
+  const scrollToTop = () => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = 0;
+    following.current = false;
+    setShowTop(false);
   };
   useEffect(() => {
     if (
@@ -334,6 +344,13 @@ export function ConversationTimeline({
           following.current =
             el.scrollHeight - el.scrollTop - el.clientHeight < 100;
           setShowBottom(!following.current);
+          // Scrolling up far from the top offers a jump to the start;
+          // scrolling down or reaching the top hides it again.
+          const delta = el.scrollTop - lastScrollTop.current;
+          lastScrollTop.current = el.scrollTop;
+          if (el.scrollTop < 300) setShowTop(false);
+          else if (delta < -8) setShowTop(true);
+          else if (delta > 8) setShowTop(false);
         }}
       >
         <div
@@ -394,7 +411,10 @@ export function ConversationTimeline({
                     ) : (
                       <UserContent message={message} />
                     )
-                  ) : compact && talkMode && message.chatTurnId && !generation ? (
+                  ) : compact &&
+                    talkMode &&
+                    message.chatTurnId &&
+                    !generation ? (
                     <>
                       <TalkReply
                         message={message}
@@ -422,33 +442,35 @@ export function ConversationTimeline({
                     </>
                   ) : !generation || Boolean(message.chatTurnId) ? (
                     <>
-                      {compact ? null : <ActivityTrail
-                        status={message.chatStatus}
-                        history={message.chatActivityHistory}
-                        current={
-                          message.chatActivity ??
-                          (active ? "waiting_upstream" : undefined)
-                        }
-                        active={active}
-                        statusOverride={
-                          message.chatTurnId === managedTurnId &&
-                          connection !== "connected"
-                            ? connection === "reconnecting"
-                              ? "连接恢复中，任务可能仍在继续…"
-                              : "连接暂未恢复，生成状态待确认"
-                            : message.chatTurnId === managedTurnId
-                              ? (status ??
-                                (message.chatSearched && !message.content
-                                  ? chatActivityText({
-                                      activity: message.chatActivity,
-                                      searched: message.chatSearched,
-                                      status: message.chatStatus!,
-                                      text: message.content,
-                                    })
-                                  : undefined))
-                              : undefined
-                        }
-                      />}
+                      {compact ? null : (
+                        <ActivityTrail
+                          status={message.chatStatus}
+                          history={message.chatActivityHistory}
+                          current={
+                            message.chatActivity ??
+                            (active ? "waiting_upstream" : undefined)
+                          }
+                          active={active}
+                          statusOverride={
+                            message.chatTurnId === managedTurnId &&
+                            connection !== "connected"
+                              ? connection === "reconnecting"
+                                ? "连接恢复中，任务可能仍在继续…"
+                                : "连接暂未恢复，生成状态待确认"
+                              : message.chatTurnId === managedTurnId
+                                ? (status ??
+                                  (message.chatSearched && !message.content
+                                    ? chatActivityText({
+                                        activity: message.chatActivity,
+                                        searched: message.chatSearched,
+                                        status: message.chatStatus!,
+                                        text: message.content,
+                                      })
+                                    : undefined))
+                                : undefined
+                          }
+                        />
+                      )}
                       {active && !compact ? (
                         <div className="mb-3 text-xs text-text-muted">
                           <WaitingTime
@@ -539,86 +561,89 @@ export function ConversationTimeline({
                 </div>
                 {/* A chat keeps bubbles close; only a broken reply keeps its retry. */}
                 {compact && talkMode && !generation && !partial ? null : (
-                <div
-                  className={cn(
-                    "studio-turn-actions mt-1 flex flex-wrap items-center gap-0.5",
-                    !isUser && "-ml-2 w-full",
-                  )}
-                >
-                  {partial &&
-                  message.chatTurnId === latestUserTurnId &&
-                  message.id === latestChatMessageId &&
-                  message.chatAttemptId &&
-                  onRetryChat ? (
+                  <div
+                    className={cn(
+                      "studio-turn-actions mt-1 flex flex-wrap items-center gap-0.5",
+                      !isUser && "-ml-2 w-full",
+                    )}
+                  >
+                    {partial &&
+                    message.chatTurnId === latestUserTurnId &&
+                    message.id === latestChatMessageId &&
+                    message.chatAttemptId &&
+                    onRetryChat ? (
+                      <IconButton
+                        variant="ghost"
+                        aria-label="重新生成回复"
+                        title="重新生成回复"
+                        disabled={disabled}
+                        onClick={() =>
+                          onRetryChat(
+                            message.chatTurnId!,
+                            message.chatAttemptId!,
+                          )
+                        }
+                        className="h-8 w-8 text-text-muted"
+                      >
+                        <RotateCcw size={15} />
+                      </IconButton>
+                    ) : null}
+                    <CopyTextButton
+                      text={
+                        generation?.prompt ??
+                        (isUser
+                          ? message.content
+                          : stripInteractiveBlocks(message.content))
+                      }
+                      label={generation ? "复制提示词" : "复制消息"}
+                    />
                     <IconButton
                       variant="ghost"
-                      aria-label="重新生成回复"
-                      title="重新生成回复"
+                      aria-label={isUser ? "重新编辑消息" : "使用提示词"}
+                      title={isUser ? "重新编辑消息" : "使用提示词"}
                       disabled={disabled}
                       onClick={() =>
-                        onRetryChat(message.chatTurnId!, message.chatAttemptId!)
+                        onEdit(
+                          generation?.prompt ??
+                            (isUser
+                              ? message.content
+                              : stripInteractiveBlocks(message.content)),
+                        )
                       }
                       className="h-8 w-8 text-text-muted"
                     >
-                      <RotateCcw size={15} />
+                      <SquarePen size={15} />
                     </IconButton>
-                  ) : null}
-                  <CopyTextButton
-                    text={
-                      generation?.prompt ??
-                      (isUser
-                        ? message.content
-                        : stripInteractiveBlocks(message.content))
-                    }
-                    label={generation ? "复制提示词" : "复制消息"}
-                  />
-                  <IconButton
-                    variant="ghost"
-                    aria-label={isUser ? "重新编辑消息" : "使用提示词"}
-                    title={isUser ? "重新编辑消息" : "使用提示词"}
-                    disabled={disabled}
-                    onClick={() =>
-                      onEdit(
-                        generation?.prompt ??
-                          (isUser
-                            ? message.content
-                            : stripInteractiveBlocks(message.content)),
-                      )
-                    }
-                    className="h-8 w-8 text-text-muted"
-                  >
-                    <SquarePen size={15} />
-                  </IconButton>
-                  {generation?.images.length ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => onReference(generation)}
-                      className="gap-1.5 text-xs text-text-muted"
-                    >
-                      <ImagePlus size={15} />
-                      继续修改
-                    </Button>
-                  ) : null}
-                  {!isUser ? (
-                    <TurnCredits
-                      chat={
-                        message.chatTurnId
-                          ? (message.chatBilling ??
-                            readCreditSettlement(message.chatUsage?.billing))
-                          : generation
-                            ? NO_CREDIT_CHARGE
-                            : undefined
-                      }
-                      image={
-                        generation
-                          ? (generation.billing ?? message.generationBilling)
-                          : NO_CREDIT_CHARGE
-                      }
-                    />
-                  ) : null}
-                </div>
+                    {generation?.images.length ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={disabled}
+                        onClick={() => onReference(generation)}
+                        className="gap-1.5 text-xs text-text-muted"
+                      >
+                        <ImagePlus size={15} />
+                        继续修改
+                      </Button>
+                    ) : null}
+                    {!isUser ? (
+                      <TurnCredits
+                        chat={
+                          message.chatTurnId
+                            ? (message.chatBilling ??
+                              readCreditSettlement(message.chatUsage?.billing))
+                            : generation
+                              ? NO_CREDIT_CHARGE
+                              : undefined
+                        }
+                        image={
+                          generation
+                            ? (generation.billing ?? message.generationBilling)
+                            : NO_CREDIT_CHARGE
+                        }
+                      />
+                    ) : null}
+                  </div>
                 )}
               </article>
             );
@@ -695,6 +720,17 @@ export function ConversationTimeline({
           ) : null}
         </div>
       </div>
+      {showTop ? (
+        <IconButton
+          variant="secondary"
+          aria-label="回到顶部"
+          title="回到顶部"
+          onClick={scrollToTop}
+          className="absolute left-1/2 top-3 z-10 h-8 w-8 -translate-x-1/2 rounded-full border border-border bg-surface shadow-[0_2px_8px_rgb(0_0_0/0.08)]"
+        >
+          <ArrowUp size={17} />
+        </IconButton>
+      ) : null}
       {showBottom ? (
         <IconButton
           variant="secondary"

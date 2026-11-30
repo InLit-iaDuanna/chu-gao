@@ -347,9 +347,16 @@
     grid-column: 1;
   }
   /* Like Claude, the model picker sits on the right, next to send. */
+  /*
+   * Stretch over the whole track and push the picker right with flex. With
+   * justify-self:end the item sizes to fit-content, whose minimum is the
+   * nowrap model name, so a long name spilled left over the tool buttons.
+   */
   .studio-model-container {
     grid-column: 2;
-    justify-self: end;
+    justify-self: stretch;
+    display: flex;
+    justify-content: flex-end;
     min-width: 0;
   }
   .studio-parameter-summary {

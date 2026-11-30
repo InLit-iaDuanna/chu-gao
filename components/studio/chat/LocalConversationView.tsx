@@ -94,13 +94,15 @@ export function ConversationStorageBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-full border border-border px-2 text-[11px] text-text-muted",
+        "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border px-1.5 text-[11px] text-text-muted sm:px-2",
         className,
       )}
       title={local ? "仅保存在本机" : "已保存在云端"}
+      aria-label={local ? "仅保存在本机" : "已保存在云端"}
     >
       {local ? <Smartphone size={13} /> : <Cloud size={13} />}
-      {local ? "本机" : "云端"}
+      {/* Phones show the icon only; the header has no room for the word. */}
+      <span className="max-sm:hidden">{local ? "本机" : "云端"}</span>
     </span>
   );
 }

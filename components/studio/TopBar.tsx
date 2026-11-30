@@ -57,6 +57,30 @@ function ThemeToggle() {
   );
 }
 
+/** Usage billing leaves fractions (960.16306); the bar shows at most one decimal. */
+export function formatCredits(credits: number) {
+  if (!Number.isFinite(credits)) return "0";
+  return String(Math.floor(credits * 10) / 10);
+}
+
+/** Phones have no room for the theme button, so the account menu carries it. */
+function ThemeMenuItem() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme !== "light";
+  return (
+    <span className="sm:hidden">
+      <DropdownMenuItem onClick={() => setTheme(isDark ? "light" : "dark")}>
+        {isDark ? (
+          <Sun size={13} className="mr-2" />
+        ) : (
+          <Moon size={13} className="mr-2" />
+        )}
+        {isDark ? "切换到浅色" : "切换到深色"}
+      </DropdownMenuItem>
+    </span>
+  );
+}
+
 export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -81,7 +105,9 @@ export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 bg-background px-2 md:gap-2 md:px-3">
+    // sticky: if an old WebView lets the whole page scroll instead of the
+    // timeline, the bar (sidebar, new chat) still stays reachable.
+    <header className="sticky top-0 z-20 flex h-12 min-w-0 shrink-0 items-center gap-1 bg-background px-2 sm:gap-2 md:px-3">
       {leading}
       {title !== undefined ? (
         <div className="flex min-w-0 flex-1 items-center text-sm">
@@ -114,10 +140,10 @@ export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
         </>
       )}
 
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
         {actions}
         <span
-          className={`mr-1 flex h-8 min-w-14 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-2 text-xs text-foreground ${me ? "" : "invisible"}`}
+          className={`flex h-8 min-w-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-1 text-xs text-foreground sm:mr-1 sm:min-w-14 sm:px-2 ${me ? "" : "invisible"}`}
           title={
             me ? `今日已用 ${me.dailyUsed}/${me.dailyLimit} 次` : undefined
           }
@@ -129,7 +155,7 @@ export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
                 key={me.credits}
                 className="pulse-once inline-block shrink-0 text-[13px] tabular-nums"
               >
-                {me.credits}
+                {formatCredits(me.credits)}
               </span>
               <span className="hidden shrink-0 text-text-muted sm:inline">
                 积分
@@ -138,7 +164,9 @@ export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
           ) : null}
         </span>
 
-        <ThemeToggle />
+        <span className="hidden sm:contents">
+          <ThemeToggle />
+        </span>
 
         <DropdownMenu
           trigger={
@@ -148,7 +176,7 @@ export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
               type="button"
               aria-label="账户菜单"
               title="账户菜单"
-              className="ml-1 h-8 w-8 rounded-full border-transparent bg-foreground text-background hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-foreground/40"
+              className="ml-0.5 h-8 w-8 shrink-0 rounded-full sm:ml-1 border-transparent bg-foreground text-background hover:bg-foreground/85 focus-visible:ring-2 focus-visible:ring-foreground/40"
             >
               {me ? (
                 <span className="text-xs font-semibold">
@@ -167,6 +195,7 @@ export function TopBar({ me, model, leading, title, actions }: TopBarProps) {
             <p className="truncate text-[11px] text-text-faint">{me?.email}</p>
           </div>
           <div className="my-1 h-px bg-border" />
+          <ThemeMenuItem />
           {me?.role === "ADMIN" ? (
             <DropdownMenuItem onClick={() => router.push("/admin")}>
               <Shield size={13} className="mr-2" />
