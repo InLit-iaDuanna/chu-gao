@@ -29,8 +29,9 @@ it("offers Xiie's personality for 对谈 and 倾听, and reports the pick", asyn
   const menu = screen.getByRole("menu");
   expect(menu.getAttribute("aria-label")).toBe("对话模式");
   // The popup must scroll on a small phone instead of running off screen.
-  expect(menu.className).toContain("overflow-y-auto");
-  expect(menu.className).toContain("max-h-");
+  // The bound lives in the .ui-menu-scroll utility, which survives the old
+  // WebViews that drop the max-h-[…var(…)] form.
+  expect(menu.className).toContain("ui-menu-scroll");
   expect(screen.getByText("Xiie 的性格")).toBeVisible();
   for (const item of TALK_PERSONAS)
     expect(

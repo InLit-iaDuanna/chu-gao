@@ -508,3 +508,26 @@
     0 0 0 3px rgb(var(--surface)),
     0 0 0 4px rgb(var(--text) / 0.5);
 }
+
+/* Model picker scroll box (ChatModelControls). Unlayered on purpose: WebViews
+   before Chrome 99 drop every @layer block, Tailwind's utilities included, so
+   the menu's max-h / overflow classes never reach them; this rule repeats the
+   same values for them. No var() in max-height: with var() inside, a unit the
+   engine lacks (dvh before Chrome 108) voids the declaration at computed-value
+   time and max-height falls back to none instead of to the vh fallback. */
+.studio-model-menu-scroll {
+  max-height: 60vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 6px;
+  scroll-padding-bottom: 6px;
+}
+
+/* min() needs Chrome 79. A separate rule, so the build's CSS optimiser cannot
+   drop the 60vh line above as an overridden duplicate. */
+@supports (max-height: min(1px, 2px)) {
+  .studio-model-menu-scroll {
+    max-height: min(60dvh, 420px);
+  }
+}

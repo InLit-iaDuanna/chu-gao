@@ -25,8 +25,8 @@ android {
         applicationId = "art.chugao.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
 
         buildConfigField("String", "BASE_URL", "\"https://chugao.art\"")
         buildConfigField("String", "APP_HOST", "\"chugao.art\"")

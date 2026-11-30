@@ -123,7 +123,8 @@ export function useConversationMode(activeId: string | null) {
  * message carries over to the conversation that message creates.
  */
 export function useTalkPersona(activeId: string | null) {
-  const [persona, setPersonaState] = useState<TalkPersona>(DEFAULT_TALK_PERSONA);
+  const [persona, setPersonaState] =
+    useState<TalkPersona>(DEFAULT_TALK_PERSONA);
   const personaRef = useRef(persona);
   personaRef.current = persona;
   const previousId = useRef<string | null | undefined>(undefined);
@@ -137,7 +138,8 @@ export function useTalkPersona(activeId: string | null) {
     }
     const stored = readStoredPersona(activeId);
     if (stored) setPersonaState(stored);
-    else if (previous === null) writeStoredPersona(activeId, personaRef.current);
+    else if (previous === null)
+      writeStoredPersona(activeId, personaRef.current);
     else setPersonaState(DEFAULT_TALK_PERSONA);
   }, [activeId]);
 
@@ -159,7 +161,7 @@ const ICONS: Record<ConversationMode, LucideIcon> = {
 };
 
 const panel =
-  "studio-workspace z-[70] max-h-[min(72vh,540px,var(--radix-dropdown-menu-content-available-height,72vh))] w-[min(280px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-1.5 text-foreground outline-none";
+  "studio-workspace ui-menu-scroll z-[70] w-[min(280px,calc(100vw-24px))] rounded-xl border border-border bg-surface p-1.5 text-foreground outline-none";
 const row =
   "relative flex min-h-12 w-full cursor-pointer select-none items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none transition-colors data-[highlighted]:bg-surface-2 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45";
 
@@ -206,7 +208,11 @@ export function ConversationModeControl({
       >
         <Icon size={14} strokeWidth={1.8} className="shrink-0" />
         {CONVERSATION_MODE_LABELS[mode]}
-        <ChevronDown size={12} strokeWidth={1.8} className="shrink-0 opacity-70" />
+        <ChevronDown
+          size={12}
+          strokeWidth={1.8}
+          className="shrink-0 opacity-70"
+        />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
@@ -222,7 +228,9 @@ export function ConversationModeControl({
           </p>
           <Menu.RadioGroup
             value={mode}
-            onValueChange={(value) => onChange(normalizeConversationMode(value))}
+            onValueChange={(value) =>
+              onChange(normalizeConversationMode(value))
+            }
           >
             {ORDER.map((item) => {
               const ItemIcon = ICONS[item];

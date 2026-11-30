@@ -210,10 +210,8 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val view = webView ?: return
-        val state = Bundle()
-        view.saveState(state)
-        outState.putBundle(KEY_WEBVIEW_STATE, state)
+        // 不再保存 WebView 的页面状态：恢复出来的是上次那版页面（旧 CSS/JS），
+        // 网页已经更新、用户却还看到旧界面。每次启动都重新加载首页。
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -540,8 +538,9 @@ class MainActivity : AppCompatActivity(), WebShellHost, BridgeHost {
 
         val saved = pendingState
         pendingState = null
-        val restored = saved != null && created.restoreState(saved) != null
-        if (!restored) created.loadUrl(BuildConfig.BASE_URL)
+        // 旧版恢复出来的页面可能带着上一版的样式，直接用最新页面替换。
+        if (saved != null) created.restoreState(saved)
+        created.loadUrl(BuildConfig.BASE_URL)
     }
 
     private fun retryLoad() {

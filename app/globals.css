@@ -26,6 +26,29 @@
   --safe-right: var(--native-safe-right, env(safe-area-inset-right, 0px));
 }
 
+/* 弹出菜单/面板的高度上限。不用 max-h-[...var(--radix-...)dvh] 这种写法：
+   值里带 var() 时，Chrome 99–107 会到计算期才发现不认 dvh，整条 max-height
+   直接失效，菜单便撑满屏幕；Chrome 73–78 又不支持 min()。这里先用 vh，
+   再用 @supports 逐级升级，任何版本都能拿到一个有效值。 */
+.ui-menu-scroll {
+  max-height: 70vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@supports (max-height: min(1px, 2px)) {
+  .ui-menu-scroll {
+    max-height: min(70vh, 480px);
+  }
+}
+
+@supports (max-height: 70dvh) {
+  .ui-menu-scroll {
+    max-height: min(70dvh, 480px);
+  }
+}
+
 @utility border-3 {
   border-width: 3px;
 }
