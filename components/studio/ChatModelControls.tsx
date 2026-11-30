@@ -1,7 +1,7 @@
 "use client";
 
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import {
   ASTRA_MODEL_ID,
   LUNA_MODEL_ID,
@@ -182,72 +182,38 @@ export function ChatModelControls({
             {selectedEffort && !pinned ? (
               <>
                 <Menu.Separator className="mx-1 my-1.5 h-px bg-border" />
-                <Menu.Sub>
-                  <Menu.SubTrigger
-                    disabled={disabled}
-                    aria-label="思考强度"
-                    className={cn(row, "min-h-10 py-1.5")}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm leading-5">思考强度</span>
-                    </span>
-                    <span className="shrink-0 text-[13px] text-text-muted">
-                      {REASONING_LABELS[selectedEffort]}
-                    </span>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={1.8}
-                      className="shrink-0 text-text-faint"
-                    />
-                  </Menu.SubTrigger>
-                  <Menu.Portal>
-                    <Menu.SubContent
-                      sideOffset={6}
-                      alignOffset={-6}
-                      collisionPadding={12}
-                      aria-label="思考强度"
-                      className={cn(
-                        panel,
-                        "w-[min(232px,calc(100vw-24px))] max-h-[var(--radix-dropdown-menu-content-available-height,60dvh)] overflow-y-auto",
-                      )}
-                    >
-                      <Menu.RadioGroup
-                        value={selectedEffort}
-                        onValueChange={(value) =>
-                          onReasoningEffortChange(value as ReasoningEffort)
-                        }
+                {/* 思考强度用一排按钮，不再用嵌套子菜单：嵌套内容在 APP 的
+                    旧 WebView 里会被渲染到屏幕左上角，还会把菜单撑出一大块空白。 */}
+                <div className="px-2.5 pb-1 pt-0.5">
+                  <p className="mb-1.5 text-[11px] leading-4 text-text-faint">
+                    思考强度
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {efforts.map((effort) => (
+                      <button
+                        key={effort}
+                        type="button"
+                        disabled={disabled}
+                        aria-pressed={effort === selectedEffort}
+                        title={REASONING_HINTS[effort]}
+                        onClick={() => onReasoningEffortChange(effort)}
+                        className={cn(
+                          "inline-flex h-8 items-center rounded-lg border px-2.5 text-xs transition-colors disabled:opacity-50",
+                          effort === selectedEffort
+                            ? "border-brand/60 bg-surface-2 text-foreground"
+                            : "border-border text-text-muted hover:bg-surface-2 hover:text-foreground",
+                        )}
                       >
-                        {efforts.map((effort) => (
-                          <Menu.RadioItem
-                            key={effort}
-                            value={effort}
-                            disabled={disabled}
-                            textValue={REASONING_LABELS[effort]}
-                            aria-label={REASONING_LABELS[effort]}
-                            className={cn(row, "min-h-11 py-1.5")}
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-center gap-2 text-sm leading-5">
-                                {REASONING_LABELS[effort]}
-                                {effort === defaultEffort ? (
-                                  <span className="text-xs text-text-faint">
-                                    默认
-                                  </span>
-                                ) : null}
-                              </span>
-                              <span className="block text-xs leading-4 text-text-faint">
-                                {REASONING_HINTS[effort]}
-                              </span>
-                            </span>
-                            <Menu.ItemIndicator className="shrink-0">
-                              <Check size={16} strokeWidth={2} />
-                            </Menu.ItemIndicator>
-                          </Menu.RadioItem>
-                        ))}
-                      </Menu.RadioGroup>
-                    </Menu.SubContent>
-                  </Menu.Portal>
-                </Menu.Sub>
+                        {REASONING_LABELS[effort]}
+                        {effort === defaultEffort ? (
+                          <span className="ml-1 text-[10px] text-text-faint">
+                            默认
+                          </span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </>
             ) : null}
           </Menu.Content>

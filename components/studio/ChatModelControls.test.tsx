@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import type { ChatModelOption } from "@/lib/chat-model-options";
@@ -80,9 +80,10 @@ it("marks every per-token model with its multiplier against Opus 5.5", async () 
     />,
   );
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: /模型与思考强度：Opus 5.5/ }));
-  const row = (name: RegExp) =>
-    screen.getByRole("menuitemradio", { name });
+  await user.click(
+    screen.getByRole("button", { name: /模型与思考强度：Opus 5.5/ }),
+  );
+  const row = (name: RegExp) => screen.getByRole("menuitemradio", { name });
   expect(within(row(/Opus 5\.5/)).getByText("×1")).toBeVisible();
   expect(within(row(/GPT-6\.2 Sol/)).getByText("×0.8")).toBeVisible();
   expect(within(row(/GPT-6\.2 Astra/)).getByText("×4")).toBeVisible();
@@ -91,7 +92,7 @@ it("marks every per-token model with its multiplier against Opus 5.5", async () 
   expect(screen.getByText("倍率以 Opus 5.5 为 1× 基准")).toBeVisible();
 });
 
-it("keeps effort in a side menu that marks the default and the current level", async () => {
+it("offers the effort levels inline and marks the default and the current one", async () => {
   const onReasoningEffortChange = vi.fn();
   render(
     <ChatModelControls
@@ -108,30 +109,23 @@ it("keeps effort in a side menu that marks the default and the current level", a
   });
   expect(trigger).toHaveTextContent("Opus 5.5High");
   await user.click(trigger);
-  const effortRow = screen.getByRole("menuitem", { name: "思考强度" });
-  expect(effortRow).toHaveTextContent("High");
-  await user.click(effortRow);
-  const levels = await screen.findAllByRole("menuitemradio", {
-    name: /^(Low|Medium|High|XHigh|Max)$/,
+  const levels = await screen.findAllByRole("button", {
+    name: /^(Low|Medium|High|XHigh|Max)/,
   });
-  expect(levels.map((item) => item.getAttribute("aria-label"))).toEqual([
+  expect(levels.map((item) => item.textContent?.replace("默认", ""))).toEqual([
     "Low",
     "Medium",
     "High",
     "XHigh",
     "Max",
   ]);
-  expect(screen.getByRole("menuitemradio", { name: "High" })).toHaveAttribute(
-    "aria-checked",
+  expect(screen.getByRole("button", { name: /^High/ })).toHaveAttribute(
+    "aria-pressed",
     "true",
   );
   expect(
-    within(screen.getByRole("menuitemradio", { name: "Low" })).getByText(
-      "默认",
-    ),
+    within(screen.getByRole("button", { name: /^Low/ })).getByText("默认"),
   ).toBeVisible();
-  // jsdom has no layout, so a real pointer path would leave the side menu's
-  // grace area and close it; select the item directly.
-  fireEvent.click(screen.getByRole("menuitemradio", { name: "Max" }));
+  await user.click(screen.getByRole("button", { name: /^Max/ }));
   expect(onReasoningEffortChange).toHaveBeenCalledWith("max");
 });
