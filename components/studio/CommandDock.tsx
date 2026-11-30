@@ -441,7 +441,7 @@ export function CommandDock({
                     align="start"
                     collisionPadding={12}
                     aria-label="生成参数"
-                    className="studio-workspace max-h-[min(65dvh,var(--radix-popover-content-available-height))] w-[min(320px,calc(100vw-24px))] overflow-y-auto p-4"
+                    className="studio-workspace max-h-[min(65dvh,520px)] w-[min(320px,calc(100vw-24px))] overflow-y-auto overscroll-contain p-4"
                   >
                     <div className="space-y-5">
                       <p className="text-sm font-semibold">生成参数</p>
